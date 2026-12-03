@@ -669,3 +669,4 @@ input,textarea{user-select:text;-webkit-user-select:text}
 .chd .bk svg{fill:none}
 .cview .chd .bk:last-child svg{fill:#191F28;stroke:none}
 .cwrite .chd .bk svg{width:20px;height:20px;stroke:#191F28;stroke-width:2.2;stroke-linecap:round}
+.chd{position:sticky;top:0;z-index:5;background:#F2F4F6;margin:0 -16px;padding:0 16px!important}

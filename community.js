@@ -31,12 +31,12 @@ const Store = (() => {
   const persist = () => { try { localStorage.setItem(CKEY, JSON.stringify(db)); } catch (e) { toast('저장 공간이 부족해요. 사진을 줄여주세요'); throw e; } };
   const clone = x => JSON.parse(JSON.stringify(x));
   const find = id => load().posts.find(p => p.id === id);
-  const score = p => p.likes.length * 2 + p.comments.length * 3 - (Date.now() - p.at) / 36e5 * .2;
+  const score = p => p.likes.length * 2 + p.comments.length * 3; // 인기 = 좋아요·댓글 수 (같으면 최신 순)
   return {
     async list({ board = 'all', sort = 'new', q = '' } = {}) {
       let a = load().posts.filter(p => board === 'all' || p.board === board);
       if (q) a = a.filter(p => (p.title + ' ' + p.body).includes(q));
-      a.sort(sort === 'hot' ? (x, y) => score(y) - score(x) : (x, y) => y.at - x.at);
+      a.sort(sort === 'hot' ? (x, y) => score(y) - score(x) || y.at - x.at : (x, y) => y.at - x.at);
       return clone(a);
     },
     async get(id) { const p = find(id); return p ? clone(p) : null; },
@@ -124,7 +124,7 @@ async function renderList() {
       ${p.study ? `<div class="cst"><i></i>오늘 공부 <b class="num">${hm(p.study.sec)}</b></div>` : ''}
       <div class="cmeta"><span class="au">${esc(p.author.name)}</span><span>${ago(p.at)}</span><span class="rr"><span class="${p.likes.includes(me().id) ? 'lk' : ''}">${IC.heart}${p.likes.length}</span><span>${IC.cmt}${p.comments.length}</span></span></div>
     </div>`).join('') : `<div class="cempty"><b>아직 글이 없어요</b><p>첫 글을 남겨보세요</p></div>`}</div>
-    <div style="height:84px"></div>
+    <div style="height:110px"></div>
   </div></div>
   <div class="cfab tap" data-cw="1">${IC.pen}글쓰기</div>`;
   const sc = screen.querySelector('.scroll'); if (sc) sc.scrollTop = C.scroll;
@@ -235,7 +235,7 @@ screen.addEventListener('click', async e => {
       const p = await Store.get(C.post);
       const w = openSheet(`${title('내 글')}<div style="height:8px"></div><div class="srow tap" id="pEd"><b>수정하기</b></div><div class="srow tap" id="pDl"><b style="color:#E5574A">삭제하기</b></div>`);
       w.querySelector('#pEd').onclick = () => { closeSheet(true); openWrite(p); };
-      w.querySelector('#pDl').onclick = () => askConfirm('글을 삭제하시겠습니까?', '삭제한 글은 되돌릴 수 없어요', async () => { closeSheet(true); await Store.remove(p.id); C.post = null; renderList(); toast('글을 삭제했어요'); });
+      w.querySelector('#pDl').onclick = () => { closeSheet(true); askConfirm('글을 삭제하시겠습니까?', '삭제한 글은 되돌릴 수 없어요', async () => { closeSheet(true); await Store.remove(p.id); C.post = null; renderList(); toast('글을 삭제했어요'); }); };
     }
   } else if (ds.cdel) askConfirm('댓글을 삭제하시겠습니까?', '', async () => { await Store.uncomment(C.post, ds.cdel); renderPost(); });
 });
