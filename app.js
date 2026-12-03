@@ -163,7 +163,7 @@ const curTheme = () => THEMES.find(t => t.k === D.roomTheme) || THEMES[0];
 const R = { tab: 'home', day: null, shopCat: null, dmode: 'plan', calY: new Date().getFullYear(), calM: new Date().getMonth() };
 const $ = s => document.querySelector(s);
 const screen = $('#screen');
-function go(tab) { R.tab = tab; R.day = null; R.shopCat = null; R.dmode = 'plan'; render(); }
+function go(tab) { if (tab === 'community' && typeof C !== 'undefined') { C.post = null; C.write = null; } R.tab = tab; R.day = null; R.shopCat = null; R.dmode = 'plan'; render(); }
 function openDay(k) { R.tab = 'planner'; R.day = k; R.dmode = 'plan'; const d = kdate(k); R.calY = d.getFullYear(); R.calM = d.getMonth(); render(); }
 function render() {
   $('#tab').innerHTML = TABS.map(([k, n, p]) => `<div class="tb tap${R.tab === k ? ' on' : ''}" data-tab="${k}"><svg viewBox="0 0 24 24">${p}</svg>${n}</div>`).join('');
@@ -175,6 +175,7 @@ function render() {
   if (R.tab === 'home') renderHome();
   else if (R.tab === 'planner') R.day ? renderDay() : renderCal();
   else if (R.tab === 'room') renderRoom();
+  else if (R.tab === 'community') renderCommunity();
   else renderSoon();
 }
 $('#tab').addEventListener('click', e => { const t = e.target.closest('[data-tab]'); if (t) go(t.dataset.tab); });
@@ -860,12 +861,14 @@ function sheetProfile() {
   const w = openSheet(`${title('내 정보')}<div class="ss">기록은 이 기기 안에만 저장돼요</div>
     <div class="srow"><b>지금까지 공부한 시간</b><span class="num">${kdur(total / 60)}</span></div>
     <div class="srow"><b>연속 공부</b><span>${streak()}일</span></div>
+    <div class="srow tap" id="pnick"><b>닉네임</b><span>${esc((D.me && D.me.name) || '정하지 않음')}</span>${PEN}</div>
     <div class="srow tap" id="psub"><b>테마 관리</b><span>${D.subjects.length}개</span>${PEN}</div>
     ${window.Android && window.Android.lockInfo ? `<div class="srow tap" id="plock"><b>앱 잠금 · 허용 앱</b><span>${lockState().text}</span>${PEN}</div>` : ''}
-    <div class="srow"><b>앱 버전</b><span>0.1.18</span></div>
+    <div class="srow"><b>앱 버전</b><span>0.1.19</span></div>
     <div style="height:10px"></div>
     <div class="btns"><div class="btn red tap" id="reset" style="flex:1">기록 초기화</div><div class="btn tap" data-close>닫기</div></div>`);
   w.querySelector('#psub').onclick = () => sheetSubjects();
+  w.querySelector('#pnick').onclick = () => sheetNick();
   const pl = w.querySelector('#plock'); if (pl) pl.onclick = () => sheetLock();
   const r = w.querySelector('#reset');
   r.onclick = () => askConfirm('모든 기록을 삭제하시겠습니까?', '삭제한 기록은 되돌릴 수 없어요', () => { localStorage.removeItem(KEY); D = defaults(); save(); closeSheet(); go('home'); toast('모든 기록을 지웠어요'); });
@@ -942,6 +945,7 @@ window.appBack = function () {
   if (R.tab === 'planner' && R.day && R.dmode === 'diary') { R.dmode = 'plan'; render(); return true; }
   if (R.tab === 'planner' && R.day) { R.day = null; render(); return true; }
   if (R.tab === 'shop' && R.shopCat) { R.shopCat = null; render(); return true; }
+  if (R.tab === 'community' && window.commBack && window.commBack()) return true;
   if (R.tab !== 'home') { go('home'); return true; }
   return false;
 };
