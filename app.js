@@ -101,8 +101,8 @@ function stopTimer(silent, endAt, why) { // endAt: 앱 밖에서 멈춘 시각 (
 // 앱을 나가거나 꺼서 네이티브 쪽에서 공부가 멈췄는지 확인
 function syncNative() {
   if (!window.Android || !window.Android.takeStop) return false;
-  const at = +window.Android.takeStop();
-  if (at && D.running) { stopTimer(false, at, '앱을 나가서 공부를 멈췄어요 · '); return true; }
+  const [atS, why] = String(window.Android.takeStop()).split('|'), at = +atS;
+  if (at && D.running) { stopTimer(false, at, why === 'end' ? '공부를 끝냈어요 · ' : '앱을 나가서 공부를 멈췄어요 · '); return true; }
   if (D.running && !window.Android.serviceAlive()) {
     const b = +window.Android.lastBeat();
     if (b) { stopTimer(false, b, '앱이 꺼져서 공부를 멈췄어요 · '); return true; }
@@ -501,11 +501,19 @@ function drawTimetable(k) {
     const b = toMin(t.st) + durMin(t) - 1440;
     for (let m = 0; m < b; m += 10) cells[Math.floor(m / 10)] = { c: s.c, o: .35 };
   }
+  const done = new Array(cells.length).fill(0), dc = []; // 칸마다 공부한 비율 (짧은 공부도 칸 일부를 채움)
   for (const r of allSessions()) {
     const s = sub(r.sid); if (!s) continue;
-    for (let i = 0; i < cells.length; i++) { const cs = base + i * 600e3, ce = cs + 600e3; const ov = Math.min(ce, r.e) - Math.max(cs, r.s); if (ov >= 300e3) cells[i] = { c: s.c, o: .9 }; }
+    for (let i = 0; i < cells.length; i++) { const cs = base + i * 600e3, ce = cs + 600e3; const ov = Math.min(ce, r.e) - Math.max(cs, r.s); if (ov > 0) { done[i] += ov / 600e3; dc[i] = s.c; } }
   }
-  let h = ''; for (let r = 0; r < 24; r++) { let c = ''; for (let j = 0; j < 6; j++) { const x = cells[r * 6 + j]; c += `<i style="${x ? `background:${x.c};opacity:${x.o}` : ''}"></i>`; } h += `<div class="r"><em class="num">${r}</em>${c}</div>`; }
+  const rgba = (hx, a) => { const n = parseInt(hx.slice(1), 16); return `rgba(${n >> 16},${n >> 8 & 255},${n & 255},${a})`; };
+  const cell = i => {
+    const x = cells[i], f = Math.min(1, done[i]);
+    if (f >= .5) return `background:${rgba(dc[i], .9)}`;
+    if (f > 0) { const p = Math.max(15, Math.round(f * 100)); return `background:linear-gradient(90deg,${rgba(dc[i], .9)} ${p}%,${x ? rgba(x.c, .35) : 'transparent'} ${p}%)`; }
+    return x ? `background:${rgba(x.c, .35)}` : '';
+  };
+  let h = ''; for (let r = 0; r < 24; r++) { let c = ''; for (let j = 0; j < 6; j++) c += `<i style="${cell(r * 6 + j)}"></i>`; h += `<div class="r"><em class="num">${r}</em>${c}</div>`; }
   const tg = $('#tg'); if (tg) tg.innerHTML = h;
 }
 
@@ -854,7 +862,7 @@ function sheetProfile() {
     <div class="srow"><b>연속 공부</b><span>${streak()}일</span></div>
     <div class="srow tap" id="psub"><b>테마 관리</b><span>${D.subjects.length}개</span>${PEN}</div>
     ${window.Android && window.Android.lockInfo ? `<div class="srow tap" id="plock"><b>앱 잠금 · 허용 앱</b><span>${lockState().text}</span>${PEN}</div>` : ''}
-    <div class="srow"><b>앱 버전</b><span>0.1.15</span></div>
+    <div class="srow"><b>앱 버전</b><span>0.1.16</span></div>
     <div style="height:10px"></div>
     <div class="btns"><div class="btn red tap" id="reset" style="flex:1">기록 초기화</div><div class="btn tap" data-close>닫기</div></div>`);
   w.querySelector('#psub').onclick = () => sheetSubjects();
