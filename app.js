@@ -65,7 +65,7 @@ function studiedSec(dayKey, sid) { // 해당 날짜(0~24시)에 겹치는 공부
   return t / 1000;
 }
 function todoSec(tid) { let t = 0; for (const r of allSessions()) if (r.tid === tid) t += r.e - r.s; return t / 1000; }
-const durMin = t => t.kind === 'time' && t.st && t.en ? Math.max(0, toMin(t.en) - toMin(t.st)) : 0;
+const durMin = t => { if (t.kind !== 'time' || !t.st || !t.en) return 0; let d = toMin(t.en) - toMin(t.st); if (d <= 0) d += 1440; return d; }; // 23:00~01:00 처럼 자정을 넘어도 계산
 function dayTodos(k) { // [{p, s, t}] 시간 순(시간 할 일 먼저), 체크 할 일은 뒤
   const out = [];
   for (const p of D.plans[k] || []) { const s = sub(p.sid); if (!s) continue; for (const t of p.todos) out.push({ p, s, t }); }
@@ -87,13 +87,27 @@ function startTimer(sid, tid) {
   if (D.running && D.running.sid === sid && D.running.tid === tid) return;
   if (D.running) stopTimer(true);
   D.running = { sid, tid, start: Date.now() }; D.lastSid = sid; D.lastTid = tid; save(); native('keepScreenOn', true);
+  native('studyStart', runLabelOf(D.running));
 }
-function stopTimer(silent) {
+function runLabelOf(r) { const f = r.tid && findTodo(r.tid); return f ? f.t.t : (sub(r.sid) || {}).name || ''; }
+function stopTimer(silent, endAt, why) { // endAt: 앱 밖에서 멈춘 시각 (없으면 지금)
   if (!D.running) return;
-  const r = D.running, e = Date.now();
+  const r = D.running, e = Math.max(r.start, Math.min(Date.now(), endAt || Date.now()));
   if (e - r.start >= 5000) D.sessions.push({ sid: r.sid, tid: r.tid, s: r.start, e });
-  D.running = null; save(); native('keepScreenOn', false);
-  if (!silent) { const f = r.tid && findTodo(r.tid); toast(`${f ? f.t.t : (sub(r.sid) || {}).name || ''} ${kdur((e - r.start) / 60000)} 기록했어요`); }
+  D.running = null; save(); native('keepScreenOn', false); native('studyStop');
+  if (!silent) toast(`${why || ''}${runLabelOf(r)} ${kdur((e - r.start) / 60000)} 기록했어요`);
+}
+// 앱을 나가거나 꺼서 네이티브 쪽에서 공부가 멈췄는지 확인
+function syncNative() {
+  if (!window.Android || !window.Android.takeStop) return false;
+  const at = +window.Android.takeStop();
+  if (at && D.running) { stopTimer(false, at, '앱을 나가서 공부를 멈췄어요 · '); return true; }
+  if (D.running && !window.Android.serviceAlive()) {
+    const b = +window.Android.lastBeat();
+    if (b) { stopTimer(false, b, '앱이 꺼져서 공부를 멈췄어요 · '); return true; }
+    native('studyStart', runLabelOf(D.running)); // 이전 버전에서 켜 둔 타이머 → 이어서 잠금
+  }
+  return false;
 }
 function checkAutoDone() { // 시간 할 일은 목표 시간을 채우면 자동으로 완료
   if (!D.running || !D.running.tid) return false;
@@ -474,18 +488,23 @@ function diaryTool(k, tool) {
   }
 }
 function drawTimetable(k) {
-  const base = kdate(k).getTime() + 6 * 3600e3; // 6시부터 19시간(6~0시)
-  const cells = new Array(19 * 6).fill(null);
+  const base = kdate(k).getTime(); // 0시부터 24시간
+  const cells = new Array(24 * 6).fill(null);
   for (const { s, t } of dayTodos(k)) {
     if (t.kind !== 'time') continue;
-    let a = toMin(t.st) - 360, b = toMin(t.en) - 360; if (a < 0) a += 1440; if (b <= 0) b += 1440; if (b < a) b += 1440;
-    for (let m = a; m < b && m < 1140; m += 10) if (m >= 0) cells[Math.floor(m / 10)] = { c: s.c, o: .35 };
+    const a = toMin(t.st), b = a + durMin(t); // 자정을 넘는 부분은 다음 날 칸
+    for (let m = a; m < b && m < 1440; m += 10) cells[Math.floor(m / 10)] = { c: s.c, o: .35 };
+  }
+  for (const { s, t } of dayTodos(dkey(addDays(kdate(k), -1)))) {
+    if (t.kind !== 'time') continue;
+    const b = toMin(t.st) + durMin(t) - 1440;
+    for (let m = 0; m < b; m += 10) cells[Math.floor(m / 10)] = { c: s.c, o: .35 };
   }
   for (const r of allSessions()) {
     const s = sub(r.sid); if (!s) continue;
     for (let i = 0; i < cells.length; i++) { const cs = base + i * 600e3, ce = cs + 600e3; const ov = Math.min(ce, r.e) - Math.max(cs, r.s); if (ov >= 300e3) cells[i] = { c: s.c, o: .9 }; }
   }
-  let h = ''; for (let r = 0; r < 19; r++) { let c = ''; for (let j = 0; j < 6; j++) { const x = cells[r * 6 + j]; c += `<i style="${x ? `background:${x.c};opacity:${x.o}` : ''}"></i>`; } h += `<div class="r"><em class="num">${(6 + r) % 24}</em>${c}</div>`; }
+  let h = ''; for (let r = 0; r < 24; r++) { let c = ''; for (let j = 0; j < 6; j++) { const x = cells[r * 6 + j]; c += `<i style="${x ? `background:${x.c};opacity:${x.o}` : ''}"></i>`; } h += `<div class="r"><em class="num">${r}</em>${c}</div>`; }
   const tg = $('#tg'); if (tg) tg.innerHTML = h;
 }
 
@@ -510,6 +529,7 @@ function renderRoom() {
       <div class="rowx"><div class="tx"><div class="sub" id="rmSub">${D.running ? esc(runLabel) + ' · 오늘 ' + hms(studiedSec(todayKey())) : po ? esc(po.label) + ' · 오늘 ' + hms(studiedSec(todayKey())) : '테마를 먼저 추가해 주세요'}</div>
         <div class="t num" id="rmT">${D.running ? hms((Date.now() - D.running.start) / 1000) : '0:00:00'}</div></div>
         <div class="pp tap" data-act="roomtoggle">${D.running ? PAUSE : '<svg viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>'}</div></div>
+      ${lockLine()}
     </div></div>`;
 }
 function tickRoom() {
@@ -570,7 +590,7 @@ screen.addEventListener('click', e => {
   if (cb) { R.shopCat = cb.dataset.cat; render(); screen.querySelector('.scroll') && (screen.querySelector('.scroll').scrollTop = 0); return; }
   const tb = e.target.closest('[data-theme]');
   if (tb) { D.roomTheme = tb.dataset.theme; save(); render(); toast(curTheme().n + ' 테마를 적용했어요'); return; }
-  const el = e.target.closest('[data-act],[data-day],[data-mon],[data-play],[data-ck],[data-hck],[data-edit],[data-addtodo],[data-pick],[data-cta]');
+  const el = e.target.closest('[data-act],[data-day],[data-mon],[data-play],[data-ck],[data-hck],[data-edit],[data-addtodo],[data-pick],[data-cta],[data-launch]');
   if (!el) return;
   const ds = el.dataset;
   if (ds.act) {
@@ -584,6 +604,7 @@ screen.addEventListener('click', e => {
     else if (a === 'back') { R.day = null; R.dmode = 'plan'; render(); }
     else if (a === 'shopback') { R.shopCat = null; render(); }
     else if (a === 'vow') sheetVow();
+    else if (a === 'lock') sheetLock();
     else if (a === 'addplan') sheetTodo(null);
     else if (a === 'roomtoggle') {
       if (D.running) stopTimer();
@@ -603,6 +624,7 @@ screen.addEventListener('click', e => {
   else if (ds.edit) sheetTodo(ds.edit);
   else if (ds.addtodo !== undefined) inlineAdd(el, +ds.addtodo);
   else if (ds.pick) { roomPick = ds.pick; renderRoom(); }
+  else if (ds.launch) native('launchApp', ds.launch);
 });
 function inlineAdd(el, pi) { // 과목 아래에서 바로 적는 체크 할 일
   if (el.querySelector('input')) return;
@@ -830,12 +852,68 @@ function sheetProfile() {
     <div class="srow"><b>지금까지 공부한 시간</b><span class="num">${kdur(total / 60)}</span></div>
     <div class="srow"><b>연속 공부</b><span>${streak()}일</span></div>
     <div class="srow tap" id="psub"><b>테마 관리</b><span>${D.subjects.length}개</span>${PEN}</div>
-    <div class="srow"><b>앱 버전</b><span>0.1.14</span></div>
+    ${window.Android && window.Android.lockInfo ? `<div class="srow tap" id="plock"><b>앱 잠금 · 허용 앱</b><span>${lockState().text}</span>${PEN}</div>` : ''}
+    <div class="srow"><b>앱 버전</b><span>0.1.15</span></div>
     <div style="height:10px"></div>
     <div class="btns"><div class="btn red tap" id="reset" style="flex:1">기록 초기화</div><div class="btn tap" data-close>닫기</div></div>`);
   w.querySelector('#psub').onclick = () => sheetSubjects();
+  const pl = w.querySelector('#plock'); if (pl) pl.onclick = () => sheetLock();
   const r = w.querySelector('#reset');
   r.onclick = () => askConfirm('모든 기록을 삭제하시겠습니까?', '삭제한 기록은 되돌릴 수 없어요', () => { localStorage.removeItem(KEY); D = defaults(); save(); closeSheet(); go('home'); toast('모든 기록을 지웠어요'); });
+}
+
+// ----- 앱 잠금 (안드로이드 앱에서만) -----
+// 공부 중에는 허용한 앱만 쓸 수 있고, 그 밖의 앱(홈 화면 포함)을 열면 "공부 중" 화면이 덮어요.
+// 권한이 없거나 잠금을 끄면: 앱을 나가는 순간 공부가 멈춰요.
+let APPS = null, lockSheetRefresh = null;
+const LOCKI = '<svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>';
+function lockInfo() { try { return JSON.parse(window.Android.lockInfo()); } catch (e) { return null; } }
+function lockState() {
+  const L = lockInfo(); if (!L) return { L: null, text: '' };
+  const ready = L.usage && L.overlay;
+  return { L, ready, text: !L.on ? '꺼짐' : ready ? `켜짐 · 허용 앱 ${L.allowed.length}개` : '권한 필요' };
+}
+function loadApps(cb) {
+  if (APPS) return cb(APPS);
+  window.onApps = a => { APPS = a; cb(a); };
+  native('listApps');
+}
+function lockLine() {
+  if (!window.Android || !window.Android.lockInfo) return '';
+  const st = lockState(); if (!st.L) return '';
+  let apps = '';
+  if (D.running && st.L.on && st.ready && st.L.allowed.length) {
+    if (!APPS) loadApps(() => { if (R.tab === 'room') renderRoom(); });
+    else apps = `<div class="lkapps">${APPS.filter(a => st.L.allowed.includes(a.p)).map(a => `<span class="tap" data-launch="${esc(a.p)}"><img src="${a.i}" alt="">${esc(a.n)}</span>`).join('')}</div>`;
+  }
+  const msg = !st.L.on ? '앱 잠금 꺼짐 · 앱을 나가면 공부가 멈춰요' : st.ready ? `앱 잠금 · 허용 앱 ${st.L.allowed.length}개` : '앱 잠금 권한을 허용해 주세요';
+  return `${apps}<div class="lkln tap" data-act="lock">${LOCKI}<span>${msg}</span><b>›</b></div>`;
+}
+function sheetLock() {
+  let L = lockInfo(); if (!L) return;
+  const sel = new Set(L.allowed);
+  const body = () => {
+    L = lockInfo();
+    const perm = (ok, name, desc, id) => `<div class="lkp"><div><b>${name}</b><small>${desc}</small></div>${ok ? '<span class="ok">허용됨</span>' : `<span class="go tap" id="${id}">허용하기</span>`}</div>`;
+    return `${title('앱 잠금')}<div class="ss">공부하는 동안 허용한 앱만 쓸 수 있어요. 다른 앱이나 홈 화면으로 가면 '공부 중' 화면이 덮어요.</div>
+    <div class="srow tap" id="lkon"><b>앱 잠금 사용</b><div class="sw${L.on ? ' on' : ''}"></div></div>
+    ${L.on ? `${perm(L.usage, '사용 정보 접근', '지금 어떤 앱이 열렸는지 알기 위해 필요해요', 'lku')}${perm(L.overlay, '다른 앱 위에 표시', "'공부 중' 화면을 띄우기 위해 필요해요", 'lko')}` : '<div class="lknote">잠금을 끄면, 공부 중에 앱을 나가는 순간 공부가 멈춰요.</div>'}
+    ${L.on ? `<div class="lb" style="margin-top:14px">허용 앱 <span style="font-weight:500;color:#8B95A1">${sel.size}개</span></div><div class="lklist" id="lkl">${APPS ? APPS.map(a => `<div class="lka tap${sel.has(a.p) ? ' on' : ''}" data-p="${esc(a.p)}"><img src="${a.i}" alt=""><b>${esc(a.n)}</b><div class="ck${sel.has(a.p) ? ' on' : ''}">${sel.has(a.p) ? CK : ''}</div></div>`).join('') : '<div class="lknote">앱 목록을 불러오는 중…</div>'}</div>
+    <div class="lknote">전화, 키보드는 항상 쓸 수 있어요.</div>` : ''}
+    <div style="height:12px"></div><div class="btn tap" data-close>완료</div>`;
+  };
+  const w = openSheet(`<div id="lkb">${body()}</div>`);
+  const draw = () => { const b = w.querySelector('#lkb'); if (!b) return; const sc = (b.querySelector('#lkl') || {}).scrollTop || 0; b.innerHTML = body(); const l = b.querySelector('#lkl'); if (l) l.scrollTop = sc; b.querySelectorAll('[data-close]').forEach(x => x.onclick = () => closeSheet()); };
+  lockSheetRefresh = () => { if (document.body.contains(w)) draw(); else lockSheetRefresh = null; };
+  w.querySelector('#lkb').addEventListener('click', e => {
+    const t = e.target.closest('#lkon,#lku,#lko,[data-p]'); if (!t) return;
+    if (t.id === 'lkon') { native('setLock', !L.on); draw(); }
+    else if (t.id === 'lku') native('openUsageSettings');
+    else if (t.id === 'lko') native('openOverlaySettings');
+    else { const p = t.dataset.p; sel.has(p) ? sel.delete(p) : sel.add(p); native('setAllowed', JSON.stringify([...sel])); draw(); }
+    if (R.tab === 'room') renderRoom();
+  });
+  loadApps(() => draw());
 }
 
 // ---------- 토스트 ----------
@@ -872,8 +950,11 @@ setInterval(() => {
   else if (R.tab === 'room') tickRoom();
   else if (R.tab === 'planner' && R.day && Math.floor(Date.now() / 1000) % 15 === 0) { const t = $('#dayT'); if (t) t.firstChild.textContent = hm(studiedSec(R.day)); drawTimetable(R.day); }
 }, 1000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { syncNative(); render(); } });
+window.onNativeStop = () => { syncNative(); render(); };
+window.onNativeResume = () => { syncNative(); render(); if (lockSheetRefresh) lockSheetRefresh(); };
 
+syncNative();
 if (D.running) native('keepScreenOn', true);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 render();
