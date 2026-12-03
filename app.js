@@ -93,9 +93,10 @@ function runLabelOf(r) { const f = r.tid && findTodo(r.tid); return f ? f.t.t : 
 function stopTimer(silent, endAt, why) { // endAt: 앱 밖에서 멈춘 시각 (없으면 지금)
   if (!D.running) return;
   const r = D.running, e = Math.max(r.start, Math.min(Date.now(), endAt || Date.now()));
-  if (e - r.start >= 5000) D.sessions.push({ sid: r.sid, tid: r.tid, s: r.start, e });
+  if (e - r.start >= 1000) D.sessions.push({ sid: r.sid, tid: r.tid, s: r.start, e }); // 1초 이상이면 기록
   D.running = null; save(); native('keepScreenOn', false); native('studyStop');
-  if (!silent) toast(`${why || ''}${runLabelOf(r)} ${kdur((e - r.start) / 60000)} 기록했어요`);
+  const sec = Math.floor((e - r.start) / 1000);
+  if (!silent) toast(sec < 1 ? '1초보다 짧아서 기록하지 않았어요' : `${why || ''}${runLabelOf(r)} ${sec < 60 ? sec + '초' : kdur(sec / 60)} 기록했어요`);
 }
 // 앱을 나가거나 꺼서 네이티브 쪽에서 공부가 멈췄는지 확인
 function syncNative() {
