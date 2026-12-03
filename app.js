@@ -862,7 +862,7 @@ function sheetProfile() {
     <div class="srow"><b>연속 공부</b><span>${streak()}일</span></div>
     <div class="srow tap" id="psub"><b>테마 관리</b><span>${D.subjects.length}개</span>${PEN}</div>
     ${window.Android && window.Android.lockInfo ? `<div class="srow tap" id="plock"><b>앱 잠금 · 허용 앱</b><span>${lockState().text}</span>${PEN}</div>` : ''}
-    <div class="srow"><b>앱 버전</b><span>0.1.16</span></div>
+    <div class="srow"><b>앱 버전</b><span>0.1.17</span></div>
     <div style="height:10px"></div>
     <div class="btns"><div class="btn red tap" id="reset" style="flex:1">기록 초기화</div><div class="btn tap" data-close>닫기</div></div>`);
   w.querySelector('#psub').onclick = () => sheetSubjects();
@@ -961,7 +961,7 @@ setInterval(() => {
 }, 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { syncNative(); render(); } });
 window.onNativeStop = () => { syncNative(); render(); };
-window.onNativeResume = () => { syncNative(); render(); if (lockSheetRefresh) lockSheetRefresh(); };
+window.onNativeResume = () => { syncNative(); render(); if (lockSheetRefresh) lockSheetRefresh(); if (window.Android && window.Android.takeBounced && window.Android.takeBounced() && D.running) toast('공부 중에는 허용한 앱만 쓸 수 있어요'); };
 
 syncNative();
 if (D.running) native('keepScreenOn', true);
