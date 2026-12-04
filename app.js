@@ -157,6 +157,7 @@ const CATS = [
   { k: 'focus', n: '집중', d: '장식은 덜고 공부에만 몰입해요', tone: '#EEE8DE', ink: '#6B5E4E', ks: ['orb'] }
 ];
 const thImg = k => `img/${k === 'lofi' ? 'v2' : k}_wide.jpg`;
+const roomImg = k => `img/${k === 'lofi' ? 'v2' : k}_tall.jpg`;
 const curTheme = () => THEMES.find(t => t.k === D.roomTheme) || THEMES[0];
 
 // ---------- 라우팅 ----------
@@ -533,11 +534,12 @@ function renderRoom() {
   if (!roomPick || !opts.find(o => o.key === roomPick)) { const lt = opts.find(o => o.key.endsWith('|' + D.lastTid)); roomPick = (lt || opts[0] || {}).key || null; }
   const po = opts.find(o => o.key === roomPick);
   screen.innerHTML = `<div class="scroll room" style="overflow:hidden"><div class="art"></div>
-    <div class="head"><span class="tt" style="color:#fff">스터디룸</span><div class="av tap" data-act="profile">${AV}</div></div>
+    <div class="head"><span class="tt" style="color:#fff">스터디룸</span><div class="rvt">${[['group', '같이'], ['me', '내 방']].map(([k, n]) => `<span class="tap${(D.roomView || 'group') === k ? ' on' : ''}" data-rv="${k}">${n}</span>`).join('')}</div><div class="av tap" data-act="profile">${AV}</div></div>
     <div class="timer">
       ${D.running ? '' : `<div class="chipsd">${opts.map(o => `<span class="tap${o.key === roomPick ? ' on' : ''}" data-pick="${o.key}" style="--c:${o.s.c}"><i></i>${esc(o.label)}</span>`).join('') || '<span class="tap" data-act="newsub">+ 테마 추가</span>'}</div>`}
       <div class="rowx"><div class="tx"><div class="sub" id="rmSub">${D.running ? esc(runLabel) + ' · 오늘 ' + hms(studiedSec(todayKey())) : po ? esc(po.label) + ' · 오늘 ' + hms(studiedSec(todayKey())) : '테마를 먼저 추가해 주세요'}</div>
-        <div class="t num" id="rmT">${D.running ? hms((Date.now() - D.running.start) / 1000) : '0:00:00'}</div></div>
+        <div class="t num" id="rmT">${D.running ? hms((Date.now() - D.running.start) / 1000) : '0:00:00'}</div>
+        <div class="dual"><div><small>오늘 총 공부</small><b class="num" id="rmTot">${hms(studiedSec(todayKey()))}</b></div><div><small id="rmNowL">${D.running ? '지금 · ' + esc(runLabel) : '지금'}</small><b class="num" id="rmNow">${D.running ? hms((Date.now() - D.running.start) / 1000) : '0:00:00'}</b></div></div></div>
         <div class="pp tap" data-act="roomtoggle">${D.running ? PAUSE : '<svg viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>'}</div></div>
       ${lockLine()}
     </div></div>`;
@@ -546,6 +548,8 @@ function renderRoom() {
 function tickRoom() {
   if (!D.running) return;
   const t = $('#rmT'); if (t) t.textContent = hms((Date.now() - D.running.start) / 1000);
+  const tot = $('#rmTot'); if (tot) tot.textContent = hms(studiedSec(todayKey()));
+  const nw = $('#rmNow'); if (nw) nw.textContent = hms((Date.now() - D.running.start) / 1000);
   const u = $('#rmSub'); if (u) { const f = D.running.tid && findTodo(D.running.tid); u.textContent = `${f ? f.t.t : (sub(D.running.sid) || {}).name} · 오늘 ${hms(studiedSec(todayKey()))}`; }
 }
 
@@ -865,7 +869,7 @@ function sheetProfile() {
     <div class="srow tap" id="pnick"><b>닉네임</b><span>${esc((D.me && D.me.name) || '정하지 않음')}</span>${PEN}</div>
     <div class="srow tap" id="psub"><b>테마 관리</b><span>${D.subjects.length}개</span>${PEN}</div>
     ${window.Android && window.Android.lockInfo ? `<div class="srow tap" id="plock"><b>앱 잠금 · 허용 앱</b><span>${lockState().text}</span>${PEN}</div>` : ''}
-    <div class="srow"><b>앱 버전</b><span>0.1.21</span></div>
+    <div class="srow"><b>앱 버전</b><span>0.1.22</span></div>
     <div style="height:10px"></div>
     <div class="btns"><div class="btn red tap" id="reset" style="flex:1">기록 초기화</div><div class="btn tap" data-close>닫기</div></div>`);
   w.querySelector('#psub').onclick = () => sheetSubjects();
@@ -943,6 +947,7 @@ function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('o
 // ---------- 뒤로가기 (안드로이드 버튼) ----------
 window.appBack = function () {
   if (closeSheet()) return true;
+  if (window.closeFriendRoom && window.closeFriendRoom()) return true;
   if (R.tab === 'planner' && R.day && R.dmode === 'diary') { R.dmode = 'plan'; render(); return true; }
   if (R.tab === 'planner' && R.day) { R.day = null; render(); return true; }
   if (R.tab === 'shop' && R.shopCat) { R.shopCat = null; render(); return true; }
