@@ -734,3 +734,4 @@ input,textarea{user-select:text;-webkit-user-select:text}
 .lch2 span{display:flex;flex-direction:column;align-items:center;gap:2px;background:rgba(255,255,255,.1);border-radius:12px;padding:8px 0;font-size:11px;font-weight:600;color:rgba(255,255,255,.85)}
 .lch2 em{font-style:normal;font-size:20px}
 .froom .ftm{background:rgba(22,24,38,.66)}
+.lgrid{transition:bottom .25s ease}

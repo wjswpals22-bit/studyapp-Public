@@ -109,7 +109,7 @@ function roomTogether() {
   g.innerHTML = list.map(tileHtml).join('');
   let h = room.querySelector('.lhd'); if (!h) { h = document.createElement('div'); h.className = 'lhd'; room.querySelector('.head').after(h); }
   h.innerHTML = `<i></i>같이 공부 중 ${on}명 · ${LF.filter(f => f.st !== 'off').length + 1}명 접속`;
-  const t = room.querySelector('.timer'); if (t) { LGB = Math.max(LGB, t.offsetHeight + 28); g.style.bottom = LGB + 'px'; }
+  const t = room.querySelector('.timer'); if (t) { LGB = t.offsetHeight + 28; g.style.bottom = LGB + 'px'; } // 카드 높이에 맞춰 부드럽게 따라감 (빈 공간 없음)
 }
 function tickTogether() {
   if (R.tab !== 'room') return;
