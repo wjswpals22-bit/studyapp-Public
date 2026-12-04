@@ -670,3 +670,35 @@ input,textarea{user-select:text;-webkit-user-select:text}
 .cview .chd .bk:last-child svg{fill:#191F28;stroke:none}
 .cwrite .chd .bk svg{width:20px;height:20px;stroke:#191F28;stroke-width:2.2;stroke-linecap:round}
 .chd{position:sticky;top:0;z-index:5;background:#F2F4F6;margin:0 -16px;padding:0 16px!important}
+/* ===== 같이 공부 — 창가 여러 칸 ===== */
+.room.tgr .art{display:none}
+.room.tgr{background:#F4EFE7}
+.rt-lofi .room.tgr,.rt-snow .room.tgr{background:#1E1D2B}
+.lhd{position:relative;z-index:3;display:flex;align-items:center;gap:6px;margin:-8px 0 0;padding:0 20px;font-size:12px;font-weight:600;opacity:.75}
+.lhd i{width:7px;height:7px;border-radius:50%;background:#3FB37F}
+.lgrid{position:absolute;left:12px;right:12px;top:78px;bottom:150px;z-index:3;display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:minmax(118px,1fr);gap:8px;overflow-y:auto;scrollbar-width:none;align-content:start}
+.lgrid::-webkit-scrollbar{display:none}
+.ltile{position:relative;border-radius:16px;overflow:hidden;background:#22434A var(--img) center 30%/cover}
+.ltile:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0) 45%,rgba(20,30,40,.62))}
+.ltile.rest{filter:saturate(.5)}
+.ltile.off{filter:grayscale(1) brightness(.75)}
+.ltile .ov{position:absolute;inset:0;z-index:1;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
+.ltile.rest .ov{background:rgba(244,239,231,.55);color:#5E6670}
+.ltile.off .ov{background:rgba(30,30,30,.35);color:#fff}
+.ltile.me{box-shadow:0 0 0 2.5px #3E7FA8}
+.ltile .lb{position:absolute;left:10px;right:10px;bottom:9px;z-index:2;color:#fff;display:flex;align-items:flex-end;gap:7px}
+.ltile .lb .x{flex:1;min-width:0}
+.ltile .lb b{font-size:12.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ltile .lb small{font-size:10.5px;opacity:.85;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ltile .lb em{font-style:normal;font-size:14px;font-weight:800}
+.ltile .bub{position:absolute;right:8px;top:8px;z-index:2;background:#fff;border-radius:10px;padding:2px 6px;font-size:13px;animation:bubin .3s ease-out}
+@keyframes bubin{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
+.fav{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-style:normal;font-weight:700;font-size:11px;flex:none}
+.room.tgr .timer{bottom:12px}
+.lfs{display:flex;flex-direction:column;align-items:center;text-align:center;margin:-8px 0 16px}
+.lfs b{font-size:18px;margin-top:10px}.lfs small{font-size:13px;color:#8B95A1;margin-top:3px}
+.lfs .tot{margin-top:12px;font-size:13px;color:#6B7684;background:#F7F8FA;border-radius:10px;padding:7px 12px}
+.lfs .tot b{font-size:15px;color:#1F2A44;margin:0 0 0 4px}
+.lch{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.lch span{display:flex;flex-direction:column;align-items:center;gap:4px;background:#F7F8FA;border-radius:14px;padding:12px 0;font-size:12px;font-weight:600;color:#4E5968}
+.lch em{font-style:normal;font-size:24px}
