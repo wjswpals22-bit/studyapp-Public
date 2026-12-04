@@ -25,10 +25,16 @@ const Live = (() => {
     { id: 'u_rab', n: '달토끼', c: '#F2C878', subs: ['영어'] },
   ];
   // 친구마다: 상태, 시작 시각, 오늘 누적(초)
-  const S = FR.map((f, i) => {
+  // 오늘 상태는 저장해 두고 앱을 다시 켜도 이어서 보여줌 (서버가 있는 것처럼)
+  const KEY = 'studyapp.live.v1', dk = day.getTime();
+  let S = null;
+  try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); if (v && v.day === dk && v.S && v.S.length === FR.length) S = v.S; } catch (e) { }
+  if (!S) S = FR.map((f, i) => {
     const st = i === 4 ? 'off' : i === 3 ? 'rest' : 'on';
     return { ...f, st, sub: f.subs[0], start: now() - (5 + r() * 70) * 60e3, today: Math.round((60 + r() * 240) * 60), since: now() - (2 + r() * 15) * 60e3, last: now() - (1 + r() * 3) * 3600e3 };
   });
+  const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ day: dk, S })); } catch (e) { } };
+  keep();
   let meSt = { st: 'off' };
   const snap = () => S.map(f => ({ id: f.id, name: f.n, color: f.c, st: f.st, sub: f.st === 'on' ? f.sub : '',
     session: f.st === 'on' ? Math.round((now() - f.start) / 1000) : 0,
@@ -41,7 +47,7 @@ const Live = (() => {
     else if (f.st === 'rest' && t - f.since > 3 * 60e3) { f.st = 'on'; f.start = t; f.sub = f.subs[Math.floor(Math.random() * f.subs.length)]; }
     else if (f.st === 'off' && Math.random() < .15) { f.st = 'on'; f.start = t; }
     else return;
-    emit('presence', snap());
+    keep(); emit('presence', snap());
   }, 40e3);
   // 내가 공부 중이면 친구가 가끔 응원을 보냄
   setInterval(() => {
@@ -66,6 +72,7 @@ const Live = (() => {
 //  스터디룸 — 창가 여러 칸 (친구마다 한 칸)
 // =========================================================
 let LF = [];          // 친구 상태 (서버에서 받은 것)
+let LGB = 0;          // 칸 아래 여백 (타이머 카드 높이가 바뀌어도 그리드가 출렁이지 않게)
 const LB = {};        // 칸 위에 잠깐 뜨는 응원 이모지 {id: {e, until}}
 Live.friends().then(f => { LF = f; if (R.tab === 'room') roomTogether(); });
 Live.on('presence', f => { LF = f; if (R.tab === 'room') roomTogether(); });
@@ -94,8 +101,7 @@ function roomTogether() {
   liveMe();
   const art = room.querySelector('.art'), img = art ? getComputedStyle(art).backgroundImage : 'none';
   room.classList.add('tgr');
-  const order = { on: 0, rest: 1, off: 2 };
-  const list = [meTile(), ...LF.slice().sort((a, b) => order[a.st] - order[b.st])];
+  const list = [meTile(), ...LF]; // 칸 순서는 고정 (상태가 바뀌어도 자리가 안 움직임)
   let g = room.querySelector('.lgrid');
   if (!g) { g = document.createElement('div'); g.className = 'lgrid'; room.appendChild(g); }
   g.style.setProperty('--img', img);
@@ -103,7 +109,7 @@ function roomTogether() {
   g.innerHTML = list.map(tileHtml).join('');
   let h = room.querySelector('.lhd'); if (!h) { h = document.createElement('div'); h.className = 'lhd'; room.querySelector('.head').after(h); }
   h.innerHTML = `<i></i>같이 공부 중 ${on}명 · ${LF.filter(f => f.st !== 'off').length + 1}명 접속`;
-  const t = room.querySelector('.timer'); if (t) g.style.bottom = (t.offsetHeight + 28) + 'px';
+  const t = room.querySelector('.timer'); if (t) { LGB = Math.max(LGB, t.offsetHeight + 28); g.style.bottom = LGB + 'px'; }
 }
 function tickTogether() {
   if (R.tab !== 'room') return;
