@@ -565,8 +565,9 @@ function renderRoom() {
   const runLabel = D.running ? (runF ? runF.t.t : (sub(D.running.sid) || {}).name) : '';
   if (!roomPick || !opts.find(o => o.key === roomPick)) { const lt = opts.find(o => o.key.endsWith('|' + D.lastTid)); roomPick = (lt || opts[0] || {}).key || null; }
   const po = opts.find(o => o.key === roomPick);
+  const oc = screen.querySelector('.room .chipsd'), keepX = oc ? oc.scrollLeft : 0; // 할 일 칩 가로 스크롤 위치 유지
   screen.innerHTML = `<div class="scroll room" style="overflow:hidden"><div class="art" style="background-image:url(${myRoomImg(curTheme().k)})"></div>${lvChip()}
-    <div class="head"><span class="tt" style="color:#fff">스터디룸</span><div class="rvt">${[['group', '같이'], ['me', '내 방']].map(([k, n]) => `<span class="tap${(D.roomView || 'group') === k ? ' on' : ''}" data-rv="${k}">${n}</span>`).join('')}</div><div class="av tap" data-act="profile">${AV}</div></div>
+    <div class="head"><span class="tt" style="color:#fff">스터디룸</span><div class="rvt">${[['me', '내 방'], ['group', '같이']].map(([k, n]) => `<span class="tap${(D.roomView || 'group') === k ? ' on' : ''}" data-rv="${k}">${n}</span>`).join('')}</div><div class="av tap" data-act="profile">${AV}</div></div>
     <div class="timer">
       ${D.running ? '' : `<div class="chipsd">${opts.map(o => `<span class="tap${o.key === roomPick ? ' on' : ''}" data-pick="${o.key}" style="--c:${o.s.c}"><i></i>${esc(o.label)}</span>`).join('') || '<span class="tap" data-act="newsub">+ 테마 추가</span>'}</div>`}
       <div class="rowx"><div class="tx"><div class="sub" id="rmSub">${D.running ? esc(runLabel) + ' · 오늘 ' + hms(studiedSec(todayKey())) : po ? esc(po.label) + ' · 오늘 ' + hms(studiedSec(todayKey())) : '테마를 먼저 추가해 주세요'}</div>
@@ -575,6 +576,8 @@ function renderRoom() {
         <div class="pp tap" data-act="roomtoggle">${D.running ? PAUSE : '<svg viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>'}</div></div>
       ${lockLine()}
     </div></div>`;
+  const nc = screen.querySelector('.room .chipsd');
+  if (nc) { nc.scrollLeft = keepX; const on = nc.querySelector('.on'); if (on) { const l = on.offsetLeft - nc.offsetLeft, r = l + on.offsetWidth; if (l < nc.scrollLeft) nc.scrollLeft = l - 8; else if (r > nc.scrollLeft + nc.clientWidth) nc.scrollLeft = r - nc.clientWidth + 8; } }
   if (window.roomTogether) roomTogether();
 }
 function tickRoom() {
@@ -897,7 +900,7 @@ function sheetProfile() {
     <div class="srow tap" id="pnick"><b>닉네임</b><span>${esc((D.me && D.me.name) || '정하지 않음')}</span>${PEN}</div>
     <div class="srow tap" id="psub"><b>테마 관리</b><span>${subs().length}개</span>${PEN}</div>
     ${window.Android && window.Android.lockInfo ? `<div class="srow tap" id="plock"><b>앱 잠금 · 허용 앱</b><span>${lockState().text}</span>${PEN}</div>` : ''}
-    <div class="srow"><b>앱 버전</b><span>0.1.24</span></div>
+    <div class="srow"><b>앱 버전</b><span>0.1.25</span></div>
     <div style="height:10px"></div>
     <div class="btns"><div class="btn red tap" id="reset" style="flex:1">기록 초기화</div><div class="btn tap" data-close>닫기</div></div>`);
   w.querySelector('#psub').onclick = () => sheetSubjects();
