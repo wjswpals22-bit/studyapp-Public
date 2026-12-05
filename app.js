@@ -147,7 +147,10 @@ function native(fn, ...a) { try { if (window.Android && window.Android[fn]) wind
 const PLAY = '<svg class="play" viewBox="0 0 9 10"><path d="M0 0.8v8.4a.6.6 0 0 0 .9.5l7.4-4.2a.6.6 0 0 0 0-1L.9.3A.6.6 0 0 0 0 .8z" fill="currentColor"/></svg>';
 const PAUSE = '<svg viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2.2" fill="currentColor"/></svg>'; // 공부 끝내기(정지) 버튼
 const PLUS = '<svg viewBox="0 0 24 24" style="width:14px;height:14px"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>';
-const AV = '<svg viewBox="0 0 32 32"><circle cx="16" cy="13" r="5.5" fill="#fff"/><path d="M5.5 30c1.5-6 5.5-9 10.5-9s9 3 10.5 9z" fill="#fff"/></svg>';
+const AV0 = '<svg viewBox="0 0 32 32"><circle cx="16" cy="13" r="5.5" fill="#fff"/><path d="M5.5 30c1.5-6 5.5-9 10.5-9s9 3 10.5 9z" fill="#fff"/></svg>';
+let AV = AV0; // 프로필 사진이 있으면 사진으로
+const myPhoto = () => (D.me && D.me.photo) || '';
+function setAV() { const p = myPhoto(); AV = p ? `<img src="${p}" alt="" style="width:100%;height:100%;object-fit:cover;display:block">` : AV0; }
 const XI = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 const PEN = '<svg class="ed" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>';
 const CK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
@@ -203,6 +206,7 @@ const screen = $('#screen');
 function go(tab) { if (tab === 'community' && typeof C !== 'undefined') { C.post = null; C.write = null; } R.tab = tab; R.day = null; R.shopCat = null; R.dmode = 'plan'; render(); }
 function openDay(k) { R.tab = 'planner'; R.day = k; R.dmode = 'plan'; const d = kdate(k); R.calY = d.getFullYear(); R.calM = d.getMonth(); render(); }
 function render() {
+  setAV();
   $('#tab').innerHTML = TABS.map(([k, n, p]) => `<div class="tb tap${R.tab === k ? ' on' : ''}" data-tab="${k}"><svg viewBox="0 0 24 24">${p}</svg>${n}</div>`).join('');
   const dark = R.tab === 'room', th = curTheme();
   native('setStatusBar', dark ? th.bg : '#F2F4F6', dark ? th.light : true);
@@ -897,6 +901,7 @@ function sheetProfile() {
   const w = openSheet(`${title('내 정보')}<div class="ss">기록은 이 기기 안에만 저장돼요</div>
     <div class="srow"><b>지금까지 공부한 시간</b><span class="num">${kdur(total / 60)}</span></div>
     <div class="srow"><b>연속 공부</b><span>${streak()}일</span></div>
+    <div class="srow tap" id="pphoto"><b>프로필 사진</b><span class="pph">${myPhoto() ? `<img src="${myPhoto()}" alt="">` : '없음'}</span>${PEN}</div>
     <div class="srow tap" id="pnick"><b>닉네임</b><span>${esc((D.me && D.me.name) || '정하지 않음')}</span>${PEN}</div>
     <div class="srow tap" id="psub"><b>테마 관리</b><span>${subs().length}개</span>${PEN}</div>
     ${window.Android && window.Android.lockInfo ? `<div class="srow tap" id="plock"><b>앱 잠금 · 허용 앱</b><span>${lockState().text}</span>${PEN}</div>` : ''}
@@ -905,9 +910,26 @@ function sheetProfile() {
     <div class="btns"><div class="btn red tap" id="reset" style="flex:1">기록 초기화</div><div class="btn tap" data-close>닫기</div></div>`);
   w.querySelector('#psub').onclick = () => sheetSubjects();
   w.querySelector('#pnick').onclick = () => sheetNick();
+  w.querySelector('#pphoto').onclick = () => sheetPhoto();
   const pl = w.querySelector('#plock'); if (pl) pl.onclick = () => sheetLock();
   const r = w.querySelector('#reset');
   r.onclick = () => askConfirm('모든 기록을 삭제하시겠습니까?', '삭제한 기록은 되돌릴 수 없어요', () => { localStorage.removeItem(KEY); D = defaults(); save(); closeSheet(); go('home'); toast('모든 기록을 지웠어요'); });
+}
+
+function pickPhoto() { // 갤러리에서 고르고 가운데를 정사각형으로 잘라 256px로 줄여 이 기기에 저장
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+  inp.onchange = () => { const f = inp.files && inp.files[0]; if (!f) return; const fr = new FileReader();
+    fr.onload = () => { const img = new Image(); img.onload = () => { const m = Math.min(img.width, img.height), S = Math.min(256, m), cv = document.createElement('canvas'); cv.width = cv.height = S;
+      cv.getContext('2d').drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, S, S);
+      if (!D.me) D.me = { id: 'u_' + uid(), name: '' }; D.me.photo = cv.toDataURL('image/jpeg', .82); save(); closeSheet(); render(); toast('프로필 사진을 바꿨어요'); }; img.src = fr.result; };
+    fr.readAsDataURL(f); };
+  inp.click();
+}
+function sheetPhoto() {
+  if (!myPhoto()) return pickPhoto();
+  const w = openSheet(`${title('프로필 사진')}<div class="pbig"><img src="${myPhoto()}" alt=""></div><div class="btns"><div class="btn red tap" id="phdel" style="flex:1">사진 삭제</div><div class="btn tap" id="phnew" style="flex:1">새 사진 고르기</div></div>`);
+  w.querySelector('#phnew').onclick = () => pickPhoto();
+  w.querySelector('#phdel').onclick = () => askConfirm('프로필 사진을 삭제하시겠습니까?', '기본 아이콘으로 돌아가요', () => { delete D.me.photo; save(); closeSheet(); render(); toast('프로필 사진을 지웠어요'); });
 }
 
 // ----- 앱 잠금 (안드로이드 앱에서만) -----

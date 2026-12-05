@@ -83,7 +83,7 @@ Live.on('cheer', ({ from, emoji, back }) => {
 });
 function liveMe() { Live.setMe(D.running ? { st: 'on', sub: (sub(D.running.sid) || {}).name || '', start: D.running.start, today: Math.round(studiedSec(todayKey())) } : { st: 'rest' }); }
 
-const lAv = (name, color, me) => `<i class="fav" style="background:${color}">${me ? '나' : esc(name.slice(0, 1))}</i>`;
+const lAv = (name, color, me) => me && myPhoto() ? `<i class="fav" style="background:${color} url(${myPhoto()}) center/cover"></i>` : `<i class="fav" style="background:${color}">${me ? '나' : esc(name.slice(0, 1))}</i>`;
 const sinceTxt = t => { const m = Math.max(1, Math.round((Date.now() - t) / 60e3)); return m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간`; };
 function tileHtml(x) {
   const b = LB[x.id] && LB[x.id].until > Date.now() ? `<span class="bub">${LB[x.id].e}</span>` : '';

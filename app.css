@@ -749,3 +749,7 @@ input,textarea{user-select:text;-webkit-user-select:text}
 .rlv i{position:absolute;left:0;bottom:0;height:2.5px;background:#F0C48E;border-radius:2px}
 .room .art{transition:background-image .4s}
 .room.tgr .rlv{display:none}
+
+/* v0.1.25 프로필 사진 */
+.pph img{width:30px;height:30px;border-radius:50%;object-fit:cover;display:block}
+.pbig{display:flex;justify-content:center;margin:6px 0 18px}.pbig img{width:140px;height:140px;border-radius:50%;object-fit:cover}
