@@ -18,6 +18,7 @@ function defaults() {
 }
 let D;
 try { D = JSON.parse(localStorage.getItem(KEY)) || defaults(); } catch (e) { D = defaults(); }
+if (D.roomTheme === 'train') D.roomTheme = 'lofi'; // 기차 테마 삭제 (v0.1.24) → 기록은 그대로, 테마만 로파이로
 function save() { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) { } }
 save();
 
@@ -170,16 +171,29 @@ const THEMES = [
   { k: 'forest', n: '숲속 오두막', d: '반딧불이 숲과 안경 쓴 곰', bg: '#3E2C22', light: false },
   { k: 'sea', n: '바닷가 공부방', d: '햇살 좋은 바다와 수달', bg: '#E4EFF1', light: true },
   { k: 'snow', n: '눈 오는 밤', d: '눈 덮인 마을과 펭귄', bg: '#1B2438', light: false },
-  { k: 'train', n: '공부 기차여행', d: '반짝이는 바다 옆을 달리는 공부열차', bg: '#F4EFE7', light: true, isNew: 1 },
   { k: 'orb', n: '집중 오브', d: '공부할수록 커지는 빛, 군더더기 없는 집중', bg: '#EEE8DE', light: true, isNew: 1 }
 ];
 const CATS = [
   { k: 'animal', n: '동물', d: '귀여운 친구들과 함께 공부해요', tone: '#F6E7D8', ink: '#8A5A3C', ks: ['lofi', 'cherry', 'forest', 'sea', 'snow'] },
-  { k: 'mood', n: '감성', d: '창밖 풍경이 흐르는 분위기 공부방', tone: '#E3EEF5', ink: '#3E7FA8', ks: ['train'] },
   { k: 'focus', n: '집중', d: '장식은 덜고 공부에만 몰입해요', tone: '#EEE8DE', ink: '#6B5E4E', ks: ['orb'] }
 ];
-const thImg = k => `img/${k === 'lofi' ? 'v2' : k}_wide.jpg`;
-const roomImg = k => `img/${k === 'lofi' ? 'v2' : k}_tall.jpg`;
+const thImg = k => `img/${k}_wide.jpg`;
+const roomImg = k => `img/${k}_tall.jpg`;
+// 공부할수록 자라는 방: 누적 공부시간(테마와 무관한 기록)으로 단계가 정해짐
+const GROW = ['lofi', 'cherry', 'forest', 'sea', 'snow'], LVH = [0, 10, 40];
+function totalStudySec() { return allSessions().reduce((a, r) => a + Math.max(0, r.e - r.s), 0) / 1000; }
+function roomLv() { const h = totalStudySec() / 3600; return h >= LVH[2] ? 3 : h >= LVH[1] ? 2 : 1; }
+function myRoomImg(k) { // 내 방 그림: 단계별 방, 다 자란 방은 공부를 쉬면 잠든 모습
+  if (!GROW.includes(k)) return roomImg(k);
+  const lv = roomLv(); if (lv < 3) return `img/${k}_lv${lv}.jpg`;
+  return D.running ? roomImg(k) : `img/${k}_idle.jpg`;
+}
+function lvChip() {
+  if (!GROW.includes(curTheme().k)) return '';
+  const lv = roomLv(), h = totalStudySec() / 3600;
+  const nx = lv < 3 ? `Lv.${lv + 1}까지 ${Math.max(1, Math.ceil(LVH[lv] - h))}시간` : '다 자란 방';
+  return `<div class="rlv tap" data-act="lvinfo"><b>방 Lv.${lv}</b><span>${nx}</span><i style="width:${lv < 3 ? Math.min(100, (h - LVH[lv - 1]) / (LVH[lv] - LVH[lv - 1]) * 100) : 100}%"></i></div>`;
+}
 const curTheme = () => THEMES.find(t => t.k === D.roomTheme) || THEMES[0];
 
 // ---------- 라우팅 ----------
@@ -348,12 +362,6 @@ snow:{grain:1,c:['#F08A8A','#8DB4F0','#8FD0B4','#EFCB76'],kick:'SNOWY NIGHT · �
 };
 
 
-TM.train = {kick: 'STUDY EXPRESS · 바다 노선', c: [],
- v: {'--bbg':'linear-gradient(180deg,#FFFDF9,#F7F2EA)','--hbg':'#EAF2F6','--tx':'#2A3B4A','--mu':'#93A0AC','--ln':'#EEE8DE','--tg':'#EEF4F8','--tt':'#2F4A5E','--sun':'#D97E6A','--sat':'#3E7FA8','--kick':'#3E7FA8','--mtx':'#2A3B4A','--abg':'rgba(255,255,255,.82)','--ash':'0 2px 6px -2px rgba(42,59,74,.25)','--aic':'#2A3B4A','--tdbg':'#3E7FA8','--tdtx':'#fff','--tdsh':'0 0 0 3px rgba(91,155,196,.25)','--acc':'#3E7FA8','--hmu':'#5E6E7C','--wtx':'#2A3B4A','--gbg':'rgba(255,255,255,.9)','--gtx':'#2A3B4A','--gmu':'#93A0AC','--gnum':'#3E7FA8','--gsh':'0 6px 14px -8px rgba(42,59,74,.3)','--ddbg':'#E3EEF5','--ddtx':'#2F6E96','--ckb':'#CBD3DB','--ckbg':'#fff','--btx':'#fff','--bbtn':'#3E7FA8','--bsh':'0 6px 14px -6px rgba(62,127,168,.55)','--tln':'#ECE6DC','--tln2':'#F5F1EA','--tgbg':'#fff','--sh':'0 12px 26px -18px rgba(42,59,74,.35)'},
- band: (h) => { h = h || 88; return `<defs><linearGradient id="trb" x1="0" y1="0" x2="0" y2="1"><stop offset=".3" stop-color="#FFFDF9" stop-opacity="0"/><stop offset="1" stop-color="#FFFDF9" stop-opacity=".92"/></linearGradient></defs><image href="img/train_wide.jpg" x="0" y="0" width="${W}" height="${h}" preserveAspectRatio="xMidYMid slice"/><rect width="${W}" height="${h}" fill="url(#trb)"/>`; },
- body: (h) => { let s = '<g fill="none" stroke="#5B9BC4" stroke-width="1.2" opacity=".14">'; for (let k = 0; k < 3; k++) { let d = `M0 ${h - 34 + k * 9}`; for (let x = 0; x < W; x += 40) d += ` q10 -5 20 0 t20 0`; s += `<path d="${d}"/>`; } return s + '</g>'; },
- hero: (h) => `<defs><linearGradient id="trh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFDF9" stop-opacity=".45"/><stop offset=".6" stop-color="#FFFDF9" stop-opacity=".7"/><stop offset="1" stop-color="#FFFDF9" stop-opacity=".85"/></linearGradient></defs><image href="img/train_wide.jpg" x="0" y="0" width="${W}" height="${h}" preserveAspectRatio="xMidYMid slice"/><rect width="${W}" height="${h}" fill="url(#trh)"/>`,
- hpt: '14px'};
 TM.orb = {grain: 1, kick: 'DEEP FOCUS', c: [],
  v: {'--bbg':'#F4EFE7','--hbg':'#EEE8DE','--tx':'#1B1A19','--mu':'#8C8378','--ln':'rgba(27,26,25,.07)','--tg':'rgba(27,26,25,.05)','--tt':'#3E3A35','--sun':'#E07A5F','--sat':'#7C6FB8','--kick':'#8C8378','--mtx':'#1B1A19','--abg':'rgba(27,26,25,.06)','--aic':'#1B1A19','--tdbg':'radial-gradient(circle at 40% 38%,#FFE6B8,#F7B37A 45%,#EE8B78)','--tdtx':'#1B1A19','--tdsh':'0 0 12px rgba(238,139,120,.65)','--acc':'#E98A6E','--hmu':'#8C8378','--gbg':'rgba(255,255,255,.72)','--gtx':'#1B1A19','--gmu':'#8C8378','--gnum':'#1B1A19','--gsh':'inset 0 0 0 1px rgba(27,26,25,.06)','--ddbg':'#1B1A19','--ddtx':'#fff','--ckb':'rgba(27,26,25,.25)','--btx':'#fff','--bbtn':'#1B1A19','--bsh':'0 6px 14px -6px rgba(27,26,25,.45)','--tln':'rgba(27,26,25,.09)','--tln2':'rgba(27,26,25,.04)','--sh':'0 12px 26px -18px rgba(27,26,25,.35)','--grain':'.12'},
  band: (h) => { h = h || 88; return `<defs><radialGradient id="obA" cx=".42" cy=".4" r=".5"><stop offset="0" stop-color="#FFE6B8"/><stop offset=".45" stop-color="#F7B37A"/><stop offset=".8" stop-color="#EE8B78" stop-opacity=".6"/><stop offset="1" stop-color="#EE8B78" stop-opacity="0"/></radialGradient><filter id="obF" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="9"/></filter></defs><circle cx="${W - 70}" cy="${h * .45}" r="58" fill="none" stroke="rgba(27,26,25,.1)" stroke-dasharray="3 4"/><circle cx="${W - 70}" cy="${h * .45}" r="44" fill="url(#obA)" filter="url(#obF)"/><circle cx="${W - 58}" cy="${h * .55}" r="18" fill="#B9A6E8" opacity=".45" filter="url(#obF)"/>`; },
@@ -361,7 +369,7 @@ TM.orb = {grain: 1, kick: 'DEEP FOCUS', c: [],
  hero: (h) => `<defs><radialGradient id="obH" cx=".42" cy=".4" r=".5"><stop offset="0" stop-color="#FFE6B8"/><stop offset=".45" stop-color="#F7B37A"/><stop offset=".8" stop-color="#EE8B78" stop-opacity=".55"/><stop offset="1" stop-color="#EE8B78" stop-opacity="0"/></radialGradient><filter id="obG" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="12"/></filter></defs><circle cx="${W - 40}" cy="18" r="66" fill="url(#obH)" filter="url(#obG)" opacity=".85"/><circle cx="${W - 40}" cy="18" r="84" fill="none" stroke="rgba(27,26,25,.09)" stroke-dasharray="3 4"/>`,
  hpt: '14px'};
 
-const DV = {"lofi": {"--sgbg": "#2A283E", "--sgon": "#F0B470", "--sgtx": "#1D1C2A", "--sgoff": "rgba(236,229,244,.6)", "--pp": "#2C2A40", "--pl": "rgba(255,255,255,.075)", "--pm": "rgba(240,180,112,.35)", "--hole": "#F2F4F6", "--ink": "#ECE5F4", "--ink2": "rgba(236,229,244,.5)", "--hl": "#F0B470", "--chip": "rgba(255,255,255,.07)", "--chipon": "rgba(255,255,255,.16)", "--tape": "repeating-linear-gradient(45deg,rgba(240,180,112,.75) 0 5px,rgba(240,180,112,.45) 5px 10px)", "--tbbg": "#1F1E2D", "--tbtx": "rgba(236,229,244,.55)", "--tbon": "#F0B470"}, "cherry": {"--sgbg": "#FFE3EA", "--sgon": "#EC7A97", "--sgtx": "#fff", "--sgoff": "#C2899A", "--pp": "#FFFCFD", "--pl": "#F6DAE2", "--pm": "rgba(236,122,151,.45)", "--hole": "#F2F4F6", "--ink": "#4E3640", "--ink2": "#B98D9A", "--hl": "#E05F80", "--chip": "#FFF0F3", "--chipon": "#fff", "--tape": "repeating-linear-gradient(90deg,#F7B3C4 0 6px,#FBD3DD 6px 12px)", "--tbbg": "#fff", "--tbtx": "#C2899A", "--tbon": "#E05F80"}, "forest": {"--sgbg": "#634630", "--sgsh": "inset 0 -2px 0 #4A3322", "--sgon": "#F4E2BC", "--sgtx": "#4A3020", "--sgoff": "#E8D3AE", "--pp": "#FCF6EA", "--pl": "#E9DAB9", "--pm": "rgba(196,106,78,.45)", "--hole": "#F2F4F6", "--ink": "#4A3624", "--ink2": "#A48B6E", "--hl": "#B8662F", "--chip": "#F3E7CF", "--chipon": "#FFFBF2", "--tape": "repeating-linear-gradient(90deg,#8DB37A 0 6px,#A9C796 6px 12px)", "--tbbg": "#634630", "--tbtx": "rgba(246,230,200,.65)", "--tbon": "#FFD27A"}, "sea": {"--sgbg": "#DDF2FA", "--sgon": "#2F86C4", "--sgtx": "#fff", "--sgoff": "#4C7A98", "--pp": "#FDFEFF", "--pl": "#D8ECF5", "--pm": "rgba(240,149,126,.5)", "--hole": "#F2F4F6", "--ink": "#1F3D55", "--ink2": "#86A4B8", "--hl": "#1F6FAE", "--chip": "#EAF6FB", "--chipon": "#fff", "--tape": "repeating-linear-gradient(90deg,#7CC4EA 0 4px,#fff 4px 8px)", "--tbbg": "#fff", "--tbtx": "#86A4B8", "--tbon": "#1F6FAE"}, "snow": {"--sgbg": "#27304D", "--sgon": "#F7FAFF", "--sgtx": "#1F2A44", "--sgoff": "rgba(232,238,248,.6)", "--pp": "#262F4A", "--pl": "rgba(255,255,255,.075)", "--pm": "rgba(232,93,93,.45)", "--hole": "#F2F4F6", "--ink": "#E8EEF8", "--ink2": "rgba(232,238,248,.5)", "--hl": "#A9C8F0", "--chip": "rgba(255,255,255,.07)", "--chipon": "rgba(255,255,255,.18)", "--tape": "repeating-linear-gradient(45deg,#E85D5D 0 5px,#F7FAFF 5px 10px)", "--tbbg": "#1B2238", "--tbtx": "rgba(232,238,248,.55)", "--tbon": "#fff"}, "train": {"--sgbg": "#E3EEF5", "--sgon": "#3E7FA8", "--sgtx": "#fff", "--sgoff": "#5E7E96", "--pp": "#FFFDF9", "--pl": "#E9E2D6", "--pm": "rgba(62,127,168,.4)", "--hole": "#F2F4F6", "--ink": "#2A3B4A", "--ink2": "#93A0AC", "--hl": "#3E7FA8", "--chip": "#EEF4F8", "--chipon": "#fff", "--tape": "repeating-linear-gradient(90deg,#9FC6DE 0 6px,#fff 6px 12px)", "--tbbg": "#fff", "--tbtx": "#93A0AC", "--tbon": "#3E7FA8"}, "orb": {"--sgbg": "rgba(27,26,25,.06)", "--sgon": "#1B1A19", "--sgtx": "#F4EFE7", "--sgoff": "#8C8378", "--pp": "#FBF8F3", "--pl": "rgba(27,26,25,.08)", "--pm": "rgba(233,138,110,.45)", "--hole": "#F2F4F6", "--ink": "#1B1A19", "--ink2": "#8C8378", "--hl": "#E98A6E", "--chip": "rgba(27,26,25,.05)", "--chipon": "#fff", "--tape": "repeating-linear-gradient(90deg,#F7B37A 0 6px,#FFE6B8 6px 12px)", "--tbbg": "#1B1A19", "--tbtx": "rgba(244,239,231,.55)", "--tbon": "#F7B37A"}};
+const DV = {"lofi": {"--sgbg": "#2A283E", "--sgon": "#F0B470", "--sgtx": "#1D1C2A", "--sgoff": "rgba(236,229,244,.6)", "--pp": "#2C2A40", "--pl": "rgba(255,255,255,.075)", "--pm": "rgba(240,180,112,.35)", "--hole": "#F2F4F6", "--ink": "#ECE5F4", "--ink2": "rgba(236,229,244,.5)", "--hl": "#F0B470", "--chip": "rgba(255,255,255,.07)", "--chipon": "rgba(255,255,255,.16)", "--tape": "repeating-linear-gradient(45deg,rgba(240,180,112,.75) 0 5px,rgba(240,180,112,.45) 5px 10px)", "--tbbg": "#1F1E2D", "--tbtx": "rgba(236,229,244,.55)", "--tbon": "#F0B470"}, "cherry": {"--sgbg": "#FFE3EA", "--sgon": "#EC7A97", "--sgtx": "#fff", "--sgoff": "#C2899A", "--pp": "#FFFCFD", "--pl": "#F6DAE2", "--pm": "rgba(236,122,151,.45)", "--hole": "#F2F4F6", "--ink": "#4E3640", "--ink2": "#B98D9A", "--hl": "#E05F80", "--chip": "#FFF0F3", "--chipon": "#fff", "--tape": "repeating-linear-gradient(90deg,#F7B3C4 0 6px,#FBD3DD 6px 12px)", "--tbbg": "#fff", "--tbtx": "#C2899A", "--tbon": "#E05F80"}, "forest": {"--sgbg": "#634630", "--sgsh": "inset 0 -2px 0 #4A3322", "--sgon": "#F4E2BC", "--sgtx": "#4A3020", "--sgoff": "#E8D3AE", "--pp": "#FCF6EA", "--pl": "#E9DAB9", "--pm": "rgba(196,106,78,.45)", "--hole": "#F2F4F6", "--ink": "#4A3624", "--ink2": "#A48B6E", "--hl": "#B8662F", "--chip": "#F3E7CF", "--chipon": "#FFFBF2", "--tape": "repeating-linear-gradient(90deg,#8DB37A 0 6px,#A9C796 6px 12px)", "--tbbg": "#634630", "--tbtx": "rgba(246,230,200,.65)", "--tbon": "#FFD27A"}, "sea": {"--sgbg": "#DDF2FA", "--sgon": "#2F86C4", "--sgtx": "#fff", "--sgoff": "#4C7A98", "--pp": "#FDFEFF", "--pl": "#D8ECF5", "--pm": "rgba(240,149,126,.5)", "--hole": "#F2F4F6", "--ink": "#1F3D55", "--ink2": "#86A4B8", "--hl": "#1F6FAE", "--chip": "#EAF6FB", "--chipon": "#fff", "--tape": "repeating-linear-gradient(90deg,#7CC4EA 0 4px,#fff 4px 8px)", "--tbbg": "#fff", "--tbtx": "#86A4B8", "--tbon": "#1F6FAE"}, "snow": {"--sgbg": "#27304D", "--sgon": "#F7FAFF", "--sgtx": "#1F2A44", "--sgoff": "rgba(232,238,248,.6)", "--pp": "#262F4A", "--pl": "rgba(255,255,255,.075)", "--pm": "rgba(232,93,93,.45)", "--hole": "#F2F4F6", "--ink": "#E8EEF8", "--ink2": "rgba(232,238,248,.5)", "--hl": "#A9C8F0", "--chip": "rgba(255,255,255,.07)", "--chipon": "rgba(255,255,255,.18)", "--tape": "repeating-linear-gradient(45deg,#E85D5D 0 5px,#F7FAFF 5px 10px)", "--tbbg": "#1B2238", "--tbtx": "rgba(232,238,248,.55)", "--tbon": "#fff"}, "orb": {"--sgbg": "rgba(27,26,25,.06)", "--sgon": "#1B1A19", "--sgtx": "#F4EFE7", "--sgoff": "#8C8378", "--pp": "#FBF8F3", "--pl": "rgba(27,26,25,.08)", "--pm": "rgba(233,138,110,.45)", "--hole": "#F2F4F6", "--ink": "#1B1A19", "--ink2": "#8C8378", "--hl": "#E98A6E", "--chip": "rgba(27,26,25,.05)", "--chipon": "#fff", "--tape": "repeating-linear-gradient(90deg,#F7B37A 0 6px,#FFE6B8 6px 12px)", "--tbbg": "#1B1A19", "--tbtx": "rgba(244,239,231,.55)", "--tbon": "#F7B37A"}};
 const SV = (w, h, b) => `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${b}</svg>`;
 const DSTK={
 lofi:{img:'v2',cap:'비 오는 밤 공부방',s:[
@@ -557,7 +565,7 @@ function renderRoom() {
   const runLabel = D.running ? (runF ? runF.t.t : (sub(D.running.sid) || {}).name) : '';
   if (!roomPick || !opts.find(o => o.key === roomPick)) { const lt = opts.find(o => o.key.endsWith('|' + D.lastTid)); roomPick = (lt || opts[0] || {}).key || null; }
   const po = opts.find(o => o.key === roomPick);
-  screen.innerHTML = `<div class="scroll room" style="overflow:hidden"><div class="art"></div>
+  screen.innerHTML = `<div class="scroll room" style="overflow:hidden"><div class="art" style="background-image:url(${myRoomImg(curTheme().k)})"></div>${lvChip()}
     <div class="head"><span class="tt" style="color:#fff">스터디룸</span><div class="rvt">${[['group', '같이'], ['me', '내 방']].map(([k, n]) => `<span class="tap${(D.roomView || 'group') === k ? ' on' : ''}" data-rv="${k}">${n}</span>`).join('')}</div><div class="av tap" data-act="profile">${AV}</div></div>
     <div class="timer">
       ${D.running ? '' : `<div class="chipsd">${opts.map(o => `<span class="tap${o.key === roomPick ? ' on' : ''}" data-pick="${o.key}" style="--c:${o.s.c}"><i></i>${esc(o.label)}</span>`).join('') || '<span class="tap" data-act="newsub">+ 테마 추가</span>'}</div>`}
@@ -645,6 +653,7 @@ screen.addEventListener('click', e => {
     else if (a === 'vow') sheetVow();
     else if (a === 'lock') sheetLock();
     else if (a === 'addplan') sheetTodo(null);
+    else if (a === 'lvinfo') toast(roomLv() < 3 ? `공부 시간이 쌓이면 방이 자라요 · Lv.2 ${LVH[1]}시간, Lv.3 ${LVH[2]}시간` : '다 자란 방이에요 · 공부를 쉬면 친구가 잠들어요');
     else if (a === 'roomtoggle') {
       if (D.running) stopTimer();
       else if (roomPick) { const [sid, tid] = roomPick.split('|'); startTimer(sid, tid || null); }
@@ -888,7 +897,7 @@ function sheetProfile() {
     <div class="srow tap" id="pnick"><b>닉네임</b><span>${esc((D.me && D.me.name) || '정하지 않음')}</span>${PEN}</div>
     <div class="srow tap" id="psub"><b>테마 관리</b><span>${subs().length}개</span>${PEN}</div>
     ${window.Android && window.Android.lockInfo ? `<div class="srow tap" id="plock"><b>앱 잠금 · 허용 앱</b><span>${lockState().text}</span>${PEN}</div>` : ''}
-    <div class="srow"><b>앱 버전</b><span>0.1.23</span></div>
+    <div class="srow"><b>앱 버전</b><span>0.1.24</span></div>
     <div style="height:10px"></div>
     <div class="btns"><div class="btn red tap" id="reset" style="flex:1">기록 초기화</div><div class="btn tap" data-close>닫기</div></div>`);
   w.querySelector('#psub').onclick = () => sheetSubjects();

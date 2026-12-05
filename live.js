@@ -20,7 +20,7 @@ const Live = (() => {
   const FR = [
     { id: 'u_bear', n: '공부하는곰', c: '#E9A58A', subs: ['수학', '물리'], th: 'forest' },
     { id: 'u_cat', n: '새벽고양이', c: '#9DB9EE', subs: ['영어', '국어'], th: 'lofi' },
-    { id: 'u_fox', n: '여우의서재', c: '#93CFA8', subs: ['국어', '한국사'], th: 'train' },
+    { id: 'u_fox', n: '여우의서재', c: '#93CFA8', subs: ['국어', '한국사'], th: 'orb' },
     { id: 'u_owl', n: '밤샘부엉이', c: '#B9A6E8', subs: ['화학', '수학'], th: 'snow' },
     { id: 'u_rab', n: '달토끼', c: '#F2C878', subs: ['영어'], th: 'cherry' },
   ];
@@ -88,8 +88,8 @@ const sinceTxt = t => { const m = Math.max(1, Math.round((Date.now() - t) / 60e3
 function tileHtml(x) {
   const b = LB[x.id] && LB[x.id].until > Date.now() ? `<span class="bub">${LB[x.id].e}</span>` : '';
   const lab = x.st === 'on' ? esc(x.sub || '') : `오늘 ${hm(x.today)}`;
-  const bp = x.th === 'train' || x.th === 'orb' ? 'center top' : 'center 30%';
-  return `<div class="ltile ${x.st}${x.me ? ' me tap' : ' tap'}" style="--img:url(${roomImg(x.th)});background-position:${bp}" ${x.me ? '' : `data-lf="${x.id}"`}>${b}
+  const bp = x.th === 'orb' ? 'center top' : 'center 30%';
+  return `<div class="ltile ${x.st}${x.me ? ' me tap' : ' tap'}" style="--img:url(${x.me ? myRoomImg(x.th) : roomImg(x.th)});background-position:${bp}" ${x.me ? '' : `data-lf="${x.id}"`}>${b}
     ${x.st === 'rest' ? `<div class="ov">${x.me ? '시작 전' : '쉬는 중'}</div>` : x.st === 'off' ? '<div class="ov">오프라인</div>' : ''}
     <div class="lb">${lAv(x.name, x.color, x.me)}<div class="x"><b>${x.me ? '나' : esc(x.name)}</b><small>${lab}</small></div>${x.st === 'on' ? `<em class="num" data-lt="${x.id}">${hms(x.session)}</em>` : ''}</div></div>`;
 }
@@ -131,7 +131,7 @@ function friendRoomHtml(f) {
   const th = THEMES.find(t => t.k === f.th) || THEMES[0];
   const line = f.st === 'on' ? `${esc(f.sub)} 공부 중` : f.st === 'rest' ? `쉬는 중 · ${sinceTxt(f.since)}째` : `오프라인 · ${sinceTxt(f.since)} 전 접속`;
   const b = LB[f.id] && LB[f.id].until > Date.now() ? `<span class="bub">${LB[f.id].e}</span>` : '';
-  return `<div class="fart ${f.st}" style="background-image:url(${roomImg(th.k)});background-position:${th.k === 'train' || th.k === 'orb' ? 'center top' : 'center bottom'}"></div>
+  return `<div class="fart ${f.st}" style="background-image:url(${roomImg(th.k)});background-position:${th.k === 'orb' ? 'center top' : 'center bottom'}"></div>
     <div class="fhd"><button class="bk tap" data-frx><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
       <div class="who">${lAv(f.name, f.color)}<div><b>${esc(f.name)}의 스터디룸</b><small>${esc(th.n)}</small></div></div>${b}</div>
     ${f.st === 'on' ? '' : `<div class="fov">${f.st === 'rest' ? '쉬는 중' : '오프라인'}</div>`}
