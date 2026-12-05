@@ -58,9 +58,17 @@ function selDday() { return D.ddays.find(x => x.id === D.ddSel) || null; }
 
 // ---------- 공부 기록 계산 ----------
 const sub = id => D.subjects.find(s => s.id === id);
+const subs = () => D.subjects.filter(s => !s.hidden); // 삭제한 테마는 숨김(지난 기록은 남김)
+function removeSub(id) { // 테마 삭제: 오늘부터의 할 일만 지우고, 지난 날짜 기록은 그대로 둠
+  const s = sub(id); if (!s) return;
+  if (D.running && D.running.sid === id) stopTimer(true);
+  s.hidden = true; const tk = todayKey();
+  for (const k in D.plans) if (k >= tk) D.plans[k] = D.plans[k].filter(p => p.sid !== id);
+  save();
+}
 function allSessions() { const a = D.sessions.slice(); if (D.running) a.push({ sid: D.running.sid, tid: D.running.tid, s: D.running.start, e: Date.now() }); return a; }
-function studiedSec(dayKey, sid) { // 해당 날짜(0~24시)에 겹치는 공부시간(초)
-  const a = kdate(dayKey).getTime(), b = a + 864e5; let t = 0;
+function studiedSec(dayKey, sid, upto) { // 해당 날짜(0~24시)에 겹치는 공부시간(초). upto: 그날 0시부터 몇 ms까지만 셀지
+  const a = kdate(dayKey).getTime(), b = a + (upto != null ? Math.min(upto, 864e5) : 864e5); let t = 0;
   for (const r of allSessions()) { if (sid && r.sid !== sid) continue; const x = Math.max(r.s, a), y = Math.min(r.e, b); if (y > x) t += y - x; }
   return t / 1000;
 }
@@ -96,7 +104,21 @@ function stopTimer(silent, endAt, why) { // endAt: 앱 밖에서 멈춘 시각 (
   if (e - r.start >= 1000) D.sessions.push({ sid: r.sid, tid: r.tid, s: r.start, e }); // 1초 이상이면 기록
   D.running = null; save(); native('keepScreenOn', false); native('studyStop');
   const sec = Math.floor((e - r.start) / 1000);
-  if (!silent) toast(sec < 1 ? '1초보다 짧아서 기록하지 않았어요' : `${why || ''}${runLabelOf(r)} ${sec < 60 ? sec + '초' : kdur(sec / 60)} 기록했어요`);
+  if (silent) return;
+  if (sec >= 60) sheetSummary(r, sec, why); // 1분 이상 공부하면 마무리 요약
+  else toast(sec < 1 ? '1초보다 짧아서 기록하지 않았어요' : `${why || ''}${runLabelOf(r)} ${sec}초 기록했어요`);
+}
+function sheetSummary(r, sec, why) { // 공부를 끝냈을 때 보여주는 요약
+  const f = r.tid && findTodo(r.tid), s = sub(r.sid) || { c: '#B5BEC9', name: '' };
+  const tk = todayKey(), tot = studiedSec(tk), gm = goalMin(tk);
+  const need = f && f.t.kind === 'time' ? durMin(f.t) * 60 : 0, got = f ? todoSec(f.t.id) : 0;
+  const canDone = f && !f.t.done;
+  const w = openSheet(`${title(why ? why.replace(/ · $/, '') : '수고했어요!')}
+    <div class="sumx"><div class="sl"><i style="background:${s.c}"></i>${esc(s.name)}${f ? ` · ${esc(f.t.t)}` : ''}</div>
+      <div class="sb num">${kdur(sec / 60)}</div><div class="sc">이번에 공부한 시간</div>
+      <div class="sg"><div><small>오늘 총 공부</small><b class="num">${kdur(tot / 60)}</b>${gm ? `<em>목표 ${kdur(gm)}</em>` : ''}</div><div><small>${need ? '이 할 일 누적' : '오늘 목표 달성'}</small><b class="num">${need ? kdur(got / 60) : gm ? `${Math.min(100, Math.round(tot / 60 / gm * 100))}%` : '-'}</b>${need ? `<em>목표 ${kdur(need / 60)}</em>` : ''}</div></div></div>
+    <div class="btns">${canDone ? '<div class="btn sub tap" id="smd">할 일 완료</div>' : ''}<div class="btn tap" data-close>확인</div></div>`);
+  const d = w.querySelector('#smd'); if (d) d.onclick = () => { f.t.done = true; save(); closeSheet(); render(); toast('할 일을 완료했어요'); };
 }
 // 앱을 나가거나 꺼서 네이티브 쪽에서 공부가 멈췄는지 확인
 function syncNative() {
@@ -122,7 +144,7 @@ function native(fn, ...a) { try { if (window.Android && window.Android[fn]) wind
 
 // ---------- 아이콘 ----------
 const PLAY = '<svg class="play" viewBox="0 0 9 10"><path d="M0 0.8v8.4a.6.6 0 0 0 .9.5l7.4-4.2a.6.6 0 0 0 0-1L.9.3A.6.6 0 0 0 0 .8z" fill="currentColor"/></svg>';
-const PAUSE = '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1.2" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1.2" fill="currentColor"/></svg>';
+const PAUSE = '<svg viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2.2" fill="currentColor"/></svg>'; // 공부 끝내기(정지) 버튼
 const PLUS = '<svg viewBox="0 0 24 24" style="width:14px;height:14px"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>';
 const AV = '<svg viewBox="0 0 32 32"><circle cx="16" cy="13" r="5.5" fill="#fff"/><path d="M5.5 30c1.5-6 5.5-9 10.5-9s9 3 10.5 9z" fill="#fff"/></svg>';
 const XI = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
@@ -194,12 +216,13 @@ function renderHome() {
   const now = new Date(), tk = dkey(now);
   const total = studiedSec(tk), gm = goalMin(tk), pct = gm ? total / (gm * 60) : 0;
   const dd = selDday();
-  const yd = studiedSec(dkey(addDays(now, -1))), diffMin = Math.round((total - yd) / 60);
+  const yd = studiedSec(dkey(addDays(now, -1)), null, now - kdate(tk)), diffMin = Math.round((total - yd) / 60);
   const vow = D.vows[tk];
   const L = dayTodos(tk), doneN = L.filter(x => x.t.done).length;
   const tg = ctaTarget(tk);
   const freeRun = D.running && !D.running.tid && sub(D.running.sid);
-  const ctaHtml = `<div class="cta vowc tap" data-act="vow"><div class="ct"><span>오늘의 다짐</span>${vow && vow.text ? `${vow.emo ? esc(vow.emo) + ' ' : ''}${esc(vow.text)}` : '<em>오늘의 다짐을 적어보세요</em>'}</div><div class="pb2">${PEN}</div></div>`;
+  const vt = vow && vow.text ? (vow.emo && vow.text.endsWith(' ' + vow.emo) ? vow.text.slice(0, -(vow.emo.length + 1)) : vow.text) : ''; // 이모지는 앞에 한 번만
+  const ctaHtml = D.vowHome === false ? '' : `<div class="cta vowc tap" data-act="vow"><div class="ct"><span>오늘의 다짐</span>${vt ? `${vow.emo ? esc(vow.emo) + ' ' : ''}${esc(vt)}` : '<em>오늘의 다짐을 적어보세요</em>'}</div><div class="pb2">${PEN}</div></div>`;
   const leftMin = gm - total / 60;
   screen.innerHTML = `<div class="scroll home"><div class="wrap">
     <div class="head"><div class="d">홈<span>${now.getMonth() + 1}월 ${now.getDate()}일 ${WD[now.getDay()]}요일</span></div><div class="av tap" data-act="profile">${AV}</div></div>
@@ -210,7 +233,7 @@ function renderHome() {
         <div class="ring">${ringSvg(76, 31, 7, pct, '#A9C1F5', 'rgba(255,255,255,.1)')}<div class="rc num">${Math.min(100, Math.round(pct * 100))}<small>%</small></div></div>
       </div>
       ${ctaHtml}
-      <div class="foot"><div>연속 공부<b>${streak()}일째</b></div><div>이번 주<b class="num">${kdur(weekSec() / 60)}</b></div><div>어제보다<b>${diffMin >= 0 ? '+' : '-'}${kdur(Math.abs(diffMin))}${diffMin > 0 ? '<em>▲</em>' : diffMin < 0 ? '<em class="dn">▼</em>' : ''}</b></div></div>
+      <div class="foot"><div>연속 공부<b>${streak()}일째</b></div><div>이번 주<b class="num">${kdur(weekSec() / 60)}</b></div><div>어제 이 시간보다<b>${!total && !yd ? '-' : (diffMin >= 0 ? '+' : '-') + kdur(Math.abs(diffMin))}${diffMin > 0 ? '<em>▲</em>' : diffMin < 0 ? '<em class="dn">▼</em>' : ''}</b></div></div>
     </div>
     <div class="hc banner tap" data-act="room"><span class="live">${curTheme().n}</span><span class="go">스터디룸 이동하기<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div>
     <div class="sec"><b>오늘의 할 일<small class="num">${L.length ? `${doneN}/${L.length}` : ''}</small></b><span class="tap" data-act="today">플래너</span></div>
@@ -247,7 +270,8 @@ function renderCal() {
   let h = ''; for (let i = 0; i < lead; i++) h += '<div class="cd"></div>';
   for (let d = 1; d <= days; d++) {
     const k = dkey(new Date(y, m, d)), w = (lead + d - 1) % 7, L = dayItems(k);
-    const cls = ['cd', 'tap', w === 0 ? 'sun' : '', w === 6 ? 'sat' : '', k > tk ? 'fut' : '', k === tk ? 'today' : ''].join(' ');
+    const st = k <= tk ? studiedSec(k) / 3600 : 0, lv = st < 1 / 60 ? 0 : st < 1 ? 1 : st < 3 ? 2 : st < 5 ? 3 : 4; // 그날 공부시간 → 칸 색 농도
+    const cls = ['cd', 'tap', w === 0 ? 'sun' : '', w === 6 ? 'sat' : '', k > tk ? 'fut' : '', k === tk ? 'today' : '', lv ? 'lv' + lv : ''].join(' ');
     h += `<div class="${cls}" data-day="${k}"><b class="num">${d}</b>${L.slice(0, 4).map(t => `<span class="ctg${t.done ? ' ok' : ''}${k < tk ? ' past' : ''}"><i style="background:${t.c}"></i>${esc(t.text)}</span>`).join('')}${L.length > 4 ? `<div class="more">+${L.length - 4}</div>` : ''}</div>`;
   }
   screen.innerHTML = `<div class="scroll cal" style="overflow:hidden"><div class="wrap">
@@ -384,7 +408,7 @@ function renderDay() {
     <div class="card phero" style="--hpt:${(TM[curTheme().k] || {}).hpt || '14px'}"><div class="week">${[0, 1, 2, 3, 4, 5, 6].map(i => { const x = addDays(sun, i), xk = dkey(x); return `<div class="tap${xk === k ? ' on' : ''}" data-day="${xk}">${WD[i]}<b class="num">${x.getDate()}</b><i style="${(D.plans[xk] || []).length || xk === k ? '' : 'visibility:hidden'}"></i></div>`; }).join('')}</div>
     <div class="goal">
       <div class="q tap" data-act="vow"><small>오늘의 다짐</small><p class="${vow && vow.text ? '' : 'ph'}">${vow && vow.text ? esc(vow.text) : '한 줄 다짐을 적어보세요'}</p></div>
-      <div class="tm"><small>공부시간</small><b class="num" id="dayT">${hm(studiedSec(k))}<span> / ${gm ? Math.round(gm / 6) / 10 + 'h' : '-'}</span></b></div>
+      <div class="tm"><small>공부시간</small><b class="num" id="dayT">${hm(studiedSec(k))}<span>${gm ? ' / ' + Math.round(gm / 6) / 10 + 'h' : ''}</span></b></div>
     </div></div>
     ${segHtml()}
     <div class="card dmain">
@@ -525,7 +549,7 @@ function drawTimetable(k) {
 let roomPick = null; // 'sid|tid'
 function roomOptions() {
   const T = dayTodos(todayKey()).filter(x => x.t.kind === 'time' && !x.t.done).map(x => ({ key: x.s.id + '|' + x.t.id, label: x.t.t, s: x.s }));
-  return T.length ? T : D.subjects.map(s => ({ key: s.id + '|', label: s.name, s }));
+  return T.length ? T : subs().map(s => ({ key: s.id + '|', label: s.name, s }));
 }
 function renderRoom() {
   const opts = roomOptions();
@@ -679,7 +703,7 @@ const title = t => `<div class="tl"><b>${t}</b><span class="tap" data-close>${XI
 function sheetTodo(tid, preSid, draft) {
   const k = R.day || todayKey(), P = plansOf(k);
   const f = tid ? findTodo(tid) : null, edit = f ? f.t : null;
-  let sel = edit ? f.s.id : (preSid || (draft && draft.sel) || (D.subjects[0] || {}).id || null);
+  let sel = edit ? f.s.id : (preSid || (draft && draft.sel) || (subs()[0] || {}).id || null);
   let kind = edit ? edit.kind : (draft && draft.kind) || 'time';
   let text = edit ? edit.t : (draft && draft.text) || '';
   const T = dayTodos(k).filter(x => x.t.kind === 'time' && (!edit || x.t.id !== edit.id));
@@ -703,8 +727,8 @@ function sheetTodo(tid, preSid, draft) {
   const chips = () => {
     w.querySelector('#pedit').textContent = editing ? '완료' : '편집';
     w.querySelector('#pch').innerHTML = editing
-      ? (D.subjects.map(s => `<div class="c tap cdel" data-s="${s.id}" style="--c:${s.c};--l:${s.l}"><i></i>${esc(s.name)}<b>×</b></div>`).join('') || '<div class="dur" style="margin:0">테마가 없어요</div>')
-      : D.subjects.map(s => `<div class="c tap${s.id === sel ? ' on' : ''}" data-s="${s.id}" style="--c:${s.c};--l:${s.l}"><i></i>${esc(s.name)}</div>`).join('') + '<div class="c new tap" data-s="__new">+ 새 테마</div>';
+      ? (subs().map(s => `<div class="c tap cdel" data-s="${s.id}" style="--c:${s.c};--l:${s.l}"><i></i>${esc(s.name)}<b>×</b></div>`).join('') || '<div class="dur" style="margin:0">테마가 없어요</div>')
+      : subs().map(s => `<div class="c tap${s.id === sel ? ' on' : ''}" data-s="${s.id}" style="--c:${s.c};--l:${s.l}"><i></i>${esc(s.name)}</div>`).join('') + '<div class="c new tap" data-s="__new">+ 새 테마</div>';
   };
   chips();
   w.querySelector('#pedit').onclick = () => { editing = !editing; chips(); };
@@ -712,12 +736,10 @@ function sheetTodo(tid, preSid, draft) {
     const c = e.target.closest('[data-s]'); if (!c) return;
     if (editing) {
       const id = c.dataset.s, sb = sub(id); if (!sb) return;
-      askConfirm(`'${esc(sb.name)}' 테마를 삭제하시겠습니까?`, '이 테마의 할 일도 함께 지워져요', () => {
-        if (D.running && D.running.sid === id) stopTimer(true);
-        D.subjects = D.subjects.filter(x => x.id !== id);
-        for (const k in D.plans) D.plans[k] = D.plans[k].filter(p => p.sid !== id);
-        if (sel === id) sel = (D.subjects[0] || {}).id || null;
-        save(); chips(); upd(); render(); toast('테마를 삭제했어요');
+      askConfirm(`'${esc(sb.name)}' 테마를 삭제하시겠습니까?`, '오늘부터의 할 일만 지워지고, 지난 기록은 그대로 남아요', () => {
+        removeSub(id);
+        if (sel === id) sel = (subs()[0] || {}).id || null;
+        chips(); upd(); render(); toast('테마를 삭제했어요');
       });
       return;
     }
@@ -824,7 +846,7 @@ function sheetVow() {
 // ----- 과목 관리 (홈 > 편집) -----
 function sheetSubjects() {
   const w = openSheet(`${title('테마 관리')}<div class="ss">플래너에서 쓸 테마와 색을 정해주세요</div>
-    ${D.subjects.map(s => `<div class="srow tap" data-s="${s.id}" style="--c:${s.c}"><i></i><b>${esc(s.name)}</b>${PEN}</div>`).join('')}
+    ${subs().map(s => `<div class="srow tap" data-s="${s.id}" style="--c:${s.c}"><i></i><b>${esc(s.name)}</b>${PEN}</div>`).join('')}
     <div class="dadd tap" id="snew">+ 새 테마</div>
     <div class="btn tap" data-close>완료</div>`);
   w.querySelectorAll('[data-s]').forEach(r => r.onclick = () => sheetSubjectEdit(r.dataset.s, null, true));
@@ -832,7 +854,7 @@ function sheetSubjects() {
 }
 function sheetSubjectEdit(id, after, back) {
   const s = id ? sub(id) : null;
-  const usedC = new Set(D.subjects.map(x => x.c));
+  const usedC = new Set(subs().map(x => x.c));
   let ci = s ? Math.max(0, PALETTE.findIndex(p => p[0] === s.c)) : Math.max(0, PALETTE.findIndex(p => !usedC.has(p[0])));
   let goal = s ? s.goal : 60;
   const w = openSheet(`${title(s ? '테마 수정' : '새 테마')}<div style="height:12px"></div>
@@ -851,11 +873,8 @@ function sheetSubjectEdit(id, after, back) {
   };
   const del = w.querySelector('#sdel');
   if (del) del.onclick = () => {
-    askConfirm(`'${esc(s.name)}' 테마를 삭제하시겠습니까?`, '이 테마의 할 일도 함께 지워져요', () => {
-      if (D.running && D.running.sid === s.id) stopTimer(true);
-      D.subjects = D.subjects.filter(x => x.id !== s.id);
-      for (const k in D.plans) D.plans[k] = D.plans[k].filter(p => p.sid !== s.id);
-      save(); closeSheet(true); if (back) sheetSubjects(); render(); toast('테마를 삭제했어요');
+    askConfirm(`'${esc(s.name)}' 테마를 삭제하시겠습니까?`, '오늘부터의 할 일만 지워지고, 지난 기록은 그대로 남아요', () => {
+      removeSub(s.id); closeSheet(true); if (back) sheetSubjects(); render(); toast('테마를 삭제했어요');
     });
   };
 }
@@ -867,9 +886,9 @@ function sheetProfile() {
     <div class="srow"><b>지금까지 공부한 시간</b><span class="num">${kdur(total / 60)}</span></div>
     <div class="srow"><b>연속 공부</b><span>${streak()}일</span></div>
     <div class="srow tap" id="pnick"><b>닉네임</b><span>${esc((D.me && D.me.name) || '정하지 않음')}</span>${PEN}</div>
-    <div class="srow tap" id="psub"><b>테마 관리</b><span>${D.subjects.length}개</span>${PEN}</div>
+    <div class="srow tap" id="psub"><b>테마 관리</b><span>${subs().length}개</span>${PEN}</div>
     ${window.Android && window.Android.lockInfo ? `<div class="srow tap" id="plock"><b>앱 잠금 · 허용 앱</b><span>${lockState().text}</span>${PEN}</div>` : ''}
-    <div class="srow"><b>앱 버전</b><span>0.1.22</span></div>
+    <div class="srow"><b>앱 버전</b><span>0.1.23</span></div>
     <div style="height:10px"></div>
     <div class="btns"><div class="btn red tap" id="reset" style="flex:1">기록 초기화</div><div class="btn tap" data-close>닫기</div></div>`);
   w.querySelector('#psub').onclick = () => sheetSubjects();
