@@ -168,15 +168,31 @@ function ringSvg(size, r, sw, pct, color, track) {
 }
 
 // ---------- 스터디룸 테마 (상점에서 적용) ----------
+// 책상 테마 (v0.1.26): 의자에 앉아 책상을 바라보는 시점, 같은 구도·그림체
+// dark: 어두운 그림(흰 글씨), bg: 방 배경색, acc: 포인트색, p0/p1: 플래너 카드·히어로 바탕, tx: 글씨, c: 테마별 색점 4개, h: 홈 히어로 그라데이션
+const DESK = [
+  { k: 'dok', n: '밤의 독서실', d: '스탠드 하나 켜진 조용한 칸막이 좌석', cat: 'desk', dark: 1, bg: '#1C2440', acc: '#F2B860', p0: '#232B45', p1: '#2C3553', tx: '#ECEAF2', c: ['#E8998A', '#8FAEE6', '#86C29C', '#E8BE6A'], h: ['#34406A', '#242E50', '#18203A'] },
+  { k: 'myroom', n: '노을 지는 내 방', d: '창밖 노을과 꼬마전구가 켜진 내 책상', cat: 'desk', bg: '#E9CFD4', acc: '#D9737A', p0: '#FFF9F8', p1: '#FBE6E6', tx: '#4B3540', c: ['#E8838C', '#8C9BE0', '#7FBF9C', '#EDB25E'], h: ['#9A86CF', '#CC85A0', '#EBA088'] },
+  { k: 'white', n: '햇살 화이트 데스크', d: '하얀 커튼 사이로 들어오는 아침 햇살', cat: 'desk', bg: '#EFEEEC', acc: '#B8955A', p0: '#FFFFFF', p1: '#F4F3F0', tx: '#34322E', c: ['#E0958A', '#8FA9D6', '#8DBA9A', '#DDB76A'], h: ['#C5BEB2', '#A9A296', '#8E877C'] },
+  { k: 'black', n: '미드나잇 블랙 데스크', d: '도시 야경 앞, 모니터 라이트 하나', cat: 'desk', dark: 1, bg: '#18181C', acc: '#F0A55A', p0: '#1F1F24', p1: '#2A2A30', tx: '#EDEBE8', c: ['#E8907E', '#8AA6E0', '#7FC29A', '#E8B864'], h: ['#34343C', '#232328', '#141417'] },
+  { k: 'green', n: '빗소리 식물 책상', d: '비 오는 창가, 초록 식물과 따뜻한 차', cat: 'desk', bg: '#E3E6D6', acc: '#5E8A55', p0: '#FCFBF4', p1: '#EEF1E2', tx: '#33402F', c: ['#D9876E', '#7E9CC4', '#6FA866', '#D9AE52'], h: ['#7FA276', '#5B8452', '#40653A'] },
+  { k: 'magic', n: '별빛 마법학교', d: '초승달 뜬 탑, 빛나는 마법서와 깃펜', cat: 'dream', dark: 1, bg: '#241E38', acc: '#E6C36E', p0: '#2A2440', p1: '#352D50', tx: '#EEE8F6', c: ['#E8908C', '#9AA8F0', '#7FC9A8', '#E6C36E'], h: ['#55468A', '#372C62', '#221A40'] },
+  { k: 'space', n: '궤도 위 공부방', d: '창밖으로 지구가 보이는 우주정거장 책상', cat: 'dream', bg: '#ECEBE8', acc: '#3E7BC4', p0: '#FDFDFC', p1: '#ECF2FA', tx: '#24324A', c: ['#E88E7C', '#4F8DD6', '#59B49A', '#E6B451'], h: ['#4A7CC0', '#2C5698', '#1B3A72'] },
+  { k: 'deep', n: '심해 유리돔', d: '해파리가 떠다니는 바닷속 유리돔', cat: 'dream', dark: 1, bg: '#0E2F3A', acc: '#E0B45A', p0: '#123844', p1: '#184452', tx: '#E6F2F2', c: ['#F0947E', '#7FB2E6', '#6FD0B4', '#E8C26A'], h: ['#23798A', '#155563', '#0B3541'] },
+  { k: 'sky', n: '구름섬 책상', d: '노을 구름 위에 떠 있는 작은 섬의 책상', cat: 'dream', bg: '#DFE6F1', acc: '#E08C66', p0: '#FFFCF8', p1: '#FDEDE4', tx: '#44364A', c: ['#E8907A', '#879FDE', '#7FC2A0', '#EDB65E'], h: ['#F0AE92', '#C997C0', '#8EA4D8'] }
+];
 const THEMES = [
   { k: 'lofi', n: '로파이 밤 공부방', d: '비 오는 밤, 헤드폰 낀 고양이', bg: '#16152A', light: false },
   { k: 'cherry', n: '벚꽃 봄 공부방', d: '벚꽃 날리는 봄날의 토끼', bg: '#F3E4E2', light: true },
   { k: 'forest', n: '숲속 오두막', d: '반딧불이 숲과 안경 쓴 곰', bg: '#3E2C22', light: false },
   { k: 'sea', n: '바닷가 공부방', d: '햇살 좋은 바다와 수달', bg: '#E4EFF1', light: true },
   { k: 'snow', n: '눈 오는 밤', d: '눈 덮인 마을과 펭귄', bg: '#1B2438', light: false },
-  { k: 'orb', n: '집중 오브', d: '공부할수록 커지는 빛, 군더더기 없는 집중', bg: '#EEE8DE', light: true, isNew: 1 }
+  { k: 'orb', n: '집중 오브', d: '공부할수록 커지는 빛, 군더더기 없는 집중', bg: '#EEE8DE', light: true },
+  ...DESK.map(t => ({ k: t.k, n: t.n, d: t.d, bg: t.bg, light: !t.dark, isNew: 1 }))
 ];
 const CATS = [
+  { k: 'desk', n: '책상', d: '내 책상에 앉아 공부하는 느낌', tone: '#F1E6D6', ink: '#7A5A3A', ks: DESK.filter(t => t.cat === 'desk').map(t => t.k) },
+  { k: 'dream', n: '상상 책상', d: '마법학교부터 우주까지, 꿈속의 책상', tone: '#E6E2F2', ink: '#5A4C86', ks: DESK.filter(t => t.cat === 'dream').map(t => t.k) },
   { k: 'animal', n: '동물', d: '귀여운 친구들과 함께 공부해요', tone: '#F6E7D8', ink: '#8A5A3C', ks: ['lofi', 'cherry', 'forest', 'sea', 'snow'] },
   { k: 'focus', n: '집중', d: '장식은 덜고 공부에만 몰입해요', tone: '#EEE8DE', ink: '#6B5E4E', ks: ['orb'] }
 ];
@@ -374,6 +390,21 @@ TM.orb = {grain: 1, kick: 'DEEP FOCUS', c: [],
  hpt: '14px'};
 
 const DV = {"lofi": {"--sgbg": "#2A283E", "--sgon": "#F0B470", "--sgtx": "#1D1C2A", "--sgoff": "rgba(236,229,244,.6)", "--pp": "#2C2A40", "--pl": "rgba(255,255,255,.075)", "--pm": "rgba(240,180,112,.35)", "--hole": "#F2F4F6", "--ink": "#ECE5F4", "--ink2": "rgba(236,229,244,.5)", "--hl": "#F0B470", "--chip": "rgba(255,255,255,.07)", "--chipon": "rgba(255,255,255,.16)", "--tape": "repeating-linear-gradient(45deg,rgba(240,180,112,.75) 0 5px,rgba(240,180,112,.45) 5px 10px)", "--tbbg": "#1F1E2D", "--tbtx": "rgba(236,229,244,.55)", "--tbon": "#F0B470"}, "cherry": {"--sgbg": "#FFE3EA", "--sgon": "#EC7A97", "--sgtx": "#fff", "--sgoff": "#C2899A", "--pp": "#FFFCFD", "--pl": "#F6DAE2", "--pm": "rgba(236,122,151,.45)", "--hole": "#F2F4F6", "--ink": "#4E3640", "--ink2": "#B98D9A", "--hl": "#E05F80", "--chip": "#FFF0F3", "--chipon": "#fff", "--tape": "repeating-linear-gradient(90deg,#F7B3C4 0 6px,#FBD3DD 6px 12px)", "--tbbg": "#fff", "--tbtx": "#C2899A", "--tbon": "#E05F80"}, "forest": {"--sgbg": "#634630", "--sgsh": "inset 0 -2px 0 #4A3322", "--sgon": "#F4E2BC", "--sgtx": "#4A3020", "--sgoff": "#E8D3AE", "--pp": "#FCF6EA", "--pl": "#E9DAB9", "--pm": "rgba(196,106,78,.45)", "--hole": "#F2F4F6", "--ink": "#4A3624", "--ink2": "#A48B6E", "--hl": "#B8662F", "--chip": "#F3E7CF", "--chipon": "#FFFBF2", "--tape": "repeating-linear-gradient(90deg,#8DB37A 0 6px,#A9C796 6px 12px)", "--tbbg": "#634630", "--tbtx": "rgba(246,230,200,.65)", "--tbon": "#FFD27A"}, "sea": {"--sgbg": "#DDF2FA", "--sgon": "#2F86C4", "--sgtx": "#fff", "--sgoff": "#4C7A98", "--pp": "#FDFEFF", "--pl": "#D8ECF5", "--pm": "rgba(240,149,126,.5)", "--hole": "#F2F4F6", "--ink": "#1F3D55", "--ink2": "#86A4B8", "--hl": "#1F6FAE", "--chip": "#EAF6FB", "--chipon": "#fff", "--tape": "repeating-linear-gradient(90deg,#7CC4EA 0 4px,#fff 4px 8px)", "--tbbg": "#fff", "--tbtx": "#86A4B8", "--tbon": "#1F6FAE"}, "snow": {"--sgbg": "#27304D", "--sgon": "#F7FAFF", "--sgtx": "#1F2A44", "--sgoff": "rgba(232,238,248,.6)", "--pp": "#262F4A", "--pl": "rgba(255,255,255,.075)", "--pm": "rgba(232,93,93,.45)", "--hole": "#F2F4F6", "--ink": "#E8EEF8", "--ink2": "rgba(232,238,248,.5)", "--hl": "#A9C8F0", "--chip": "rgba(255,255,255,.07)", "--chipon": "rgba(255,255,255,.18)", "--tape": "repeating-linear-gradient(45deg,#E85D5D 0 5px,#F7FAFF 5px 10px)", "--tbbg": "#1B2238", "--tbtx": "rgba(232,238,248,.55)", "--tbon": "#fff"}, "orb": {"--sgbg": "rgba(27,26,25,.06)", "--sgon": "#1B1A19", "--sgtx": "#F4EFE7", "--sgoff": "#8C8378", "--pp": "#FBF8F3", "--pl": "rgba(27,26,25,.08)", "--pm": "rgba(233,138,110,.45)", "--hole": "#F2F4F6", "--ink": "#1B1A19", "--ink2": "#8C8378", "--hl": "#E98A6E", "--chip": "rgba(27,26,25,.05)", "--chipon": "#fff", "--tape": "repeating-linear-gradient(90deg,#F7B37A 0 6px,#FFE6B8 6px 12px)", "--tbbg": "#1B1A19", "--tbtx": "rgba(244,239,231,.55)", "--tbon": "#F7B37A"}};
+// 책상 테마 플래너 색: DESK 표에서 만듦 (달력 띠 = 책상 그림)
+const hexA = (h, a) => { const n = parseInt(h.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+const deskBand = (k, bg) => (h) => `<defs><linearGradient id="dkf${k}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${bg}" stop-opacity=".92"/><stop offset=".45" stop-color="${bg}" stop-opacity=".55"/><stop offset="1" stop-color="${bg}" stop-opacity="0"/></linearGradient></defs><image href="img/${k}_wide.jpg" x="0" y="0" width="${W}" height="${h}" preserveAspectRatio="xMidYMid slice"/><rect width="${W}" height="${h}" fill="url(#dkf${k})"/>`;
+DESK.forEach(t => {
+  const d = !!t.dark, tx = t.tx, a = t.acc;
+  TM[t.k] = { grain: d ? 1 : 0, c: t.c, kick: '',
+    v: { '--bbg': t.p0, '--hbg': t.p1, '--tx': tx, '--mu': hexA(tx, .5), '--ln': hexA(tx, .08), '--tg': d ? 'rgba(255,255,255,.07)' : '#fff', '--tt': hexA(tx, .88), '--tgsh': d ? 'none' : `0 0 0 1px ${hexA(tx, .08)}`,
+      '--sun': '#E07A6A', '--sat': d ? '#9EB3E6' : '#5F82C4', '--kick': a, '--mtx': tx, '--abg': d ? 'rgba(255,255,255,.08)' : '#fff', '--ash': d ? 'none' : `0 2px 6px -2px ${hexA(tx, .2)}`, '--aic': tx,
+      '--tdbg': a, '--tdtx': d ? t.p0 : '#fff', '--tdsh': `0 0 0 3px ${hexA(a, .2)}`, '--acc': a, '--hmu': hexA(tx, .5), '--gbg': d ? 'rgba(255,255,255,.07)' : '#fff', '--gtx': tx, '--gmu': hexA(tx, .5), '--gnum': a,
+      '--gsh': d ? 'inset 0 0 0 1px rgba(255,255,255,.06)' : `0 4px 12px -6px ${hexA(tx, .2)}`, '--ddbg': hexA(a, .16), '--ddtx': a, '--ckb': hexA(tx, .28), '--ckbg': d ? 'transparent' : '#fff', '--ckm': t.p0,
+      '--btx': d ? t.p0 : '#fff', '--bbtn': a, '--bsh': `0 6px 14px -6px ${hexA(a, .6)}`, '--tln': hexA(tx, .09), '--tln2': hexA(tx, .04), '--tgbg': d ? 'rgba(255,255,255,.07)' : '#fff', '--sh': `0 12px 26px -18px ${d ? 'rgba(0,0,0,.8)' : hexA(tx, .35)}`, '--grain': d ? '.12' : '0' },
+    band: deskBand(t.k, t.p1), body: () => '', hero: () => '', hpt: '14px' };
+  DV[t.k] = { '--sgbg': d ? 'rgba(255,255,255,.08)' : hexA(tx, .06), '--sgon': a, '--sgtx': d ? t.p0 : '#fff', '--sgoff': hexA(tx, .55), '--pp': d ? t.p1 : '#FFFFFF', '--pl': hexA(tx, .08), '--pm': hexA(a, .4), '--hole': '#F2F4F6',
+    '--ink': tx, '--ink2': hexA(tx, .5), '--hl': a, '--chip': hexA(tx, .06), '--chipon': d ? 'rgba(255,255,255,.16)' : '#fff', '--tape': `repeating-linear-gradient(45deg,${hexA(a, .75)} 0 5px,${hexA(a, .45)} 5px 10px)`, '--tbbg': d ? t.p0 : '#fff', '--tbtx': hexA(tx, .55), '--tbon': a };
+});
 const SV = (w, h, b) => `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${b}</svg>`;
 const DSTK={
 lofi:{img:'v2',cap:'비 오는 밤 공부방',s:[
@@ -905,7 +936,7 @@ function sheetProfile() {
     <div class="srow tap" id="pnick"><b>닉네임</b><span>${esc((D.me && D.me.name) || '정하지 않음')}</span>${PEN}</div>
     <div class="srow tap" id="psub"><b>테마 관리</b><span>${subs().length}개</span>${PEN}</div>
     ${window.Android && window.Android.lockInfo ? `<div class="srow tap" id="plock"><b>앱 잠금 · 허용 앱</b><span>${lockState().text}</span>${PEN}</div>` : ''}
-    <div class="srow"><b>앱 버전</b><span>0.1.25</span></div>
+    <div class="srow"><b>앱 버전</b><span>0.1.26</span></div>
     <div style="height:10px"></div>
     <div class="btns"><div class="btn red tap" id="reset" style="flex:1">기록 초기화</div><div class="btn tap" data-close>닫기</div></div>`);
   w.querySelector('#psub').onclick = () => sheetSubjects();

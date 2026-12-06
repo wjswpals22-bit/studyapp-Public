@@ -753,3 +753,50 @@ input,textarea{user-select:text;-webkit-user-select:text}
 /* v0.1.25 프로필 사진 */
 .pph img{width:30px;height:30px;border-radius:50%;object-fit:cover;display:block}
 .pbig{display:flex;justify-content:center;margin:6px 0 18px}.pbig img{width:140px;height:140px;border-radius:50%;object-fit:cover}
+
+/* ===== v0.1.26: 책상 테마 9종 (밤의 독서실 ~ 구름섬 책상) ===== */
+.rt-dok .room .art{background-image:url(img/dok_tall.jpg)}.rt-dok .banner{background-image:url(img/dok_wide.jpg)}.rt-dok .room{background:#1C2440}
+.rt-dok{--hg:linear-gradient(165deg,#34406A 0%,#242E50 55%,#18203A 100%);--hs:rgba(24,32,58,0.55);--glow:rgba(242,184,96,0.28);--ring:#F2B860;--track:rgba(255,255,255,.2);--live:#F2B860;--live2:rgba(242,184,96,0.22);--ctab:#fff;--ctat:#18203A;--acc:#F2B860;--acct:#1A1A1A;--sub:rgba(255,255,255,.78);--sep:rgba(255,255,255,.2);--ddb:rgba(255,255,255,.16)}
+#app.rt-dok .hero{background:linear-gradient(100deg,rgba(36,46,80,0.96) 0%,rgba(36,46,80,0.86) 55%,rgba(24,32,58,0.55) 100%),url(img/dok_wide.jpg) center 70%/cover}
+.rt-dok .pp{background:#F2B860;color:#1A1A1A}.rt-dok .chipsd span.on{background:rgba(242,184,96,0.22);color:#fff;box-shadow:inset 0 0 0 1px rgba(242,184,96,0.7)}
+.rt-myroom .room .art{background-image:url(img/myroom_tall.jpg)}.rt-myroom .banner{background-image:url(img/myroom_wide.jpg)}.rt-myroom .room{background:#E9CFD4}
+.rt-myroom{--hg:linear-gradient(165deg,#9A86CF 0%,#CC85A0 55%,#EBA088 100%);--hs:rgba(235,160,136,0.55);--glow:rgba(255,255,255,.35);--ring:#FFF6E2;--track:rgba(255,255,255,.2);--live:#FFF6E2;--live2:rgba(255,246,226,0.22);--ctab:#fff;--ctat:#EBA088;--acc:#D9737A;--acct:#fff;--sub:rgba(255,255,255,.78);--sep:rgba(255,255,255,.2);--ddb:rgba(255,255,255,.16)}
+#app.rt-myroom .hero{background:linear-gradient(100deg,rgba(204,133,160,0.96) 0%,rgba(204,133,160,0.86) 55%,rgba(235,160,136,0.55) 100%),url(img/myroom_wide.jpg) center 70%/cover}
+.rt-myroom .pp{background:#D9737A;color:#fff}.rt-myroom .chipsd span.on{background:rgba(217,115,122,0.22);color:#fff;box-shadow:inset 0 0 0 1px rgba(217,115,122,0.7)}
+.rt-white .room .art{background-image:url(img/white_tall.jpg)}.rt-white .banner{background-image:url(img/white_wide.jpg)}.rt-white .room{background:#EFEEEC}
+.rt-white{--hg:linear-gradient(165deg,#C5BEB2 0%,#A9A296 55%,#8E877C 100%);--hs:rgba(142,135,124,0.55);--glow:rgba(255,255,255,.35);--ring:#FFF6E2;--track:rgba(255,255,255,.2);--live:#FFF6E2;--live2:rgba(255,246,226,0.22);--ctab:#fff;--ctat:#8E877C;--acc:#B8955A;--acct:#fff;--sub:rgba(255,255,255,.78);--sep:rgba(255,255,255,.2);--ddb:rgba(255,255,255,.16)}
+#app.rt-white .hero{background:linear-gradient(100deg,rgba(169,162,150,0.96) 0%,rgba(169,162,150,0.86) 55%,rgba(142,135,124,0.55) 100%),url(img/white_wide.jpg) center 70%/cover}
+.rt-white .pp{background:#B8955A;color:#fff}.rt-white .chipsd span.on{background:rgba(184,149,90,0.22);color:#fff;box-shadow:inset 0 0 0 1px rgba(184,149,90,0.7)}
+.rt-black .room .art{background-image:url(img/black_tall.jpg)}.rt-black .banner{background-image:url(img/black_wide.jpg)}.rt-black .room{background:#18181C}
+.rt-black{--hg:linear-gradient(165deg,#34343C 0%,#232328 55%,#141417 100%);--hs:rgba(20,20,23,0.55);--glow:rgba(240,165,90,0.28);--ring:#F0A55A;--track:rgba(255,255,255,.2);--live:#F0A55A;--live2:rgba(240,165,90,0.22);--ctab:#fff;--ctat:#141417;--acc:#F0A55A;--acct:#1A1A1A;--sub:rgba(255,255,255,.78);--sep:rgba(255,255,255,.2);--ddb:rgba(255,255,255,.16)}
+#app.rt-black .hero{background:linear-gradient(100deg,rgba(35,35,40,0.96) 0%,rgba(35,35,40,0.86) 55%,rgba(20,20,23,0.55) 100%),url(img/black_wide.jpg) center 70%/cover}
+.rt-black .pp{background:#F0A55A;color:#1A1A1A}.rt-black .chipsd span.on{background:rgba(240,165,90,0.22);color:#fff;box-shadow:inset 0 0 0 1px rgba(240,165,90,0.7)}
+.rt-green .room .art{background-image:url(img/green_tall.jpg)}.rt-green .banner{background-image:url(img/green_wide.jpg)}.rt-green .room{background:#E3E6D6}
+.rt-green{--hg:linear-gradient(165deg,#7FA276 0%,#5B8452 55%,#40653A 100%);--hs:rgba(64,101,58,0.55);--glow:rgba(255,255,255,.35);--ring:#FFF6E2;--track:rgba(255,255,255,.2);--live:#FFF6E2;--live2:rgba(255,246,226,0.22);--ctab:#fff;--ctat:#40653A;--acc:#5E8A55;--acct:#fff;--sub:rgba(255,255,255,.78);--sep:rgba(255,255,255,.2);--ddb:rgba(255,255,255,.16)}
+#app.rt-green .hero{background:linear-gradient(100deg,rgba(91,132,82,0.96) 0%,rgba(91,132,82,0.86) 55%,rgba(64,101,58,0.55) 100%),url(img/green_wide.jpg) center 70%/cover}
+.rt-green .pp{background:#5E8A55;color:#fff}.rt-green .chipsd span.on{background:rgba(94,138,85,0.22);color:#fff;box-shadow:inset 0 0 0 1px rgba(94,138,85,0.7)}
+.rt-magic .room .art{background-image:url(img/magic_tall.jpg)}.rt-magic .banner{background-image:url(img/magic_wide.jpg)}.rt-magic .room{background:#241E38}
+.rt-magic{--hg:linear-gradient(165deg,#55468A 0%,#372C62 55%,#221A40 100%);--hs:rgba(34,26,64,0.55);--glow:rgba(230,195,110,0.28);--ring:#E6C36E;--track:rgba(255,255,255,.2);--live:#E6C36E;--live2:rgba(230,195,110,0.22);--ctab:#fff;--ctat:#221A40;--acc:#E6C36E;--acct:#1A1A1A;--sub:rgba(255,255,255,.78);--sep:rgba(255,255,255,.2);--ddb:rgba(255,255,255,.16)}
+#app.rt-magic .hero{background:linear-gradient(100deg,rgba(55,44,98,0.96) 0%,rgba(55,44,98,0.86) 55%,rgba(34,26,64,0.55) 100%),url(img/magic_wide.jpg) center 70%/cover}
+.rt-magic .pp{background:#E6C36E;color:#1A1A1A}.rt-magic .chipsd span.on{background:rgba(230,195,110,0.22);color:#fff;box-shadow:inset 0 0 0 1px rgba(230,195,110,0.7)}
+.rt-space .room .art{background-image:url(img/space_tall.jpg)}.rt-space .banner{background-image:url(img/space_wide.jpg)}.rt-space .room{background:#ECEBE8}
+.rt-space{--hg:linear-gradient(165deg,#4A7CC0 0%,#2C5698 55%,#1B3A72 100%);--hs:rgba(27,58,114,0.55);--glow:rgba(255,255,255,.35);--ring:#FFF6E2;--track:rgba(255,255,255,.2);--live:#FFF6E2;--live2:rgba(255,246,226,0.22);--ctab:#fff;--ctat:#1B3A72;--acc:#3E7BC4;--acct:#fff;--sub:rgba(255,255,255,.78);--sep:rgba(255,255,255,.2);--ddb:rgba(255,255,255,.16)}
+#app.rt-space .hero{background:linear-gradient(100deg,rgba(44,86,152,0.96) 0%,rgba(44,86,152,0.86) 55%,rgba(27,58,114,0.55) 100%),url(img/space_wide.jpg) center 70%/cover}
+.rt-space .pp{background:#3E7BC4;color:#fff}.rt-space .chipsd span.on{background:rgba(62,123,196,0.22);color:#fff;box-shadow:inset 0 0 0 1px rgba(62,123,196,0.7)}
+.rt-deep .room .art{background-image:url(img/deep_tall.jpg)}.rt-deep .banner{background-image:url(img/deep_wide.jpg)}.rt-deep .room{background:#0E2F3A}
+.rt-deep{--hg:linear-gradient(165deg,#23798A 0%,#155563 55%,#0B3541 100%);--hs:rgba(11,53,65,0.55);--glow:rgba(224,180,90,0.28);--ring:#E0B45A;--track:rgba(255,255,255,.2);--live:#E0B45A;--live2:rgba(224,180,90,0.22);--ctab:#fff;--ctat:#0B3541;--acc:#E0B45A;--acct:#1A1A1A;--sub:rgba(255,255,255,.78);--sep:rgba(255,255,255,.2);--ddb:rgba(255,255,255,.16)}
+#app.rt-deep .hero{background:linear-gradient(100deg,rgba(21,85,99,0.96) 0%,rgba(21,85,99,0.86) 55%,rgba(11,53,65,0.55) 100%),url(img/deep_wide.jpg) center 70%/cover}
+.rt-deep .pp{background:#E0B45A;color:#1A1A1A}.rt-deep .chipsd span.on{background:rgba(224,180,90,0.22);color:#fff;box-shadow:inset 0 0 0 1px rgba(224,180,90,0.7)}
+.rt-sky .room .art{background-image:url(img/sky_tall.jpg)}.rt-sky .banner{background-image:url(img/sky_wide.jpg)}.rt-sky .room{background:#DFE6F1}
+.rt-sky{--hg:linear-gradient(165deg,#F0AE92 0%,#C997C0 55%,#8EA4D8 100%);--hs:rgba(142,164,216,0.55);--glow:rgba(255,255,255,.35);--ring:#FFF6E2;--track:rgba(255,255,255,.2);--live:#FFF6E2;--live2:rgba(255,246,226,0.22);--ctab:#fff;--ctat:#8EA4D8;--acc:#E08C66;--acct:#fff;--sub:rgba(255,255,255,.78);--sep:rgba(255,255,255,.2);--ddb:rgba(255,255,255,.16)}
+#app.rt-sky .hero{background:linear-gradient(100deg,rgba(201,151,192,0.96) 0%,rgba(201,151,192,0.86) 55%,rgba(142,164,216,0.55) 100%),url(img/sky_wide.jpg) center 70%/cover}
+.rt-sky .pp{background:#E08C66;color:#fff}.rt-sky .chipsd span.on{background:rgba(224,140,102,0.22);color:#fff;box-shadow:inset 0 0 0 1px rgba(224,140,102,0.7)}
+.rt-myroom .room .head .tt,.rt-white .room .head .tt,.rt-green .room .head .tt,.rt-space .room .head .tt,.rt-sky .room .head .tt{color:#2B2F3A!important}
+.rt-myroom .room .av,.rt-white .room .av,.rt-green .room .av,.rt-space .room .av,.rt-sky .room .av{background:rgba(0,0,0,.12)}
+.rt-myroom .room.tgr{background:#5A4A70}
+.rt-white .room.tgr{background:#5E5850}
+.rt-green .room.tgr{background:#34502F}
+.rt-space .room.tgr{background:#1F3560}
+.rt-sky .room.tgr{background:#4E5A86}
+.rt-dok .room.tgr{background:#1C2440}.rt-black .room.tgr{background:#18181C}.rt-magic .room.tgr{background:#241E38}.rt-deep .room.tgr{background:#0E2F3A}
+.rt-myroom .room.tgr .head .tt,.rt-white .room.tgr .head .tt,.rt-green .room.tgr .head .tt,.rt-space .room.tgr .head .tt,.rt-sky .room.tgr .head .tt{color:#fff!important}.rt-myroom .room.tgr .av,.rt-white .room.tgr .av,.rt-green .room.tgr .av,.rt-space .room.tgr .av,.rt-sky .room.tgr .av{background:rgba(255,255,255,.25)}
