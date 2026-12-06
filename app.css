@@ -791,8 +791,8 @@ input,textarea{user-select:text;-webkit-user-select:text}
 .rt-sky{--hg:linear-gradient(165deg,#F0AE92 0%,#C997C0 55%,#8EA4D8 100%);--hs:rgba(142,164,216,0.55);--glow:rgba(255,255,255,.35);--ring:#FFF6E2;--track:rgba(255,255,255,.2);--live:#FFF6E2;--live2:rgba(255,246,226,0.22);--ctab:#fff;--ctat:#8EA4D8;--acc:#E08C66;--acct:#fff;--sub:rgba(255,255,255,.78);--sep:rgba(255,255,255,.2);--ddb:rgba(255,255,255,.16)}
 #app.rt-sky .hero{background:linear-gradient(100deg,rgba(201,151,192,0.96) 0%,rgba(201,151,192,0.86) 55%,rgba(142,164,216,0.55) 100%),url(img/sky_wide.jpg) center 70%/cover}
 .rt-sky .pp{background:#E08C66;color:#fff}.rt-sky .chipsd span.on{background:rgba(224,140,102,0.22);color:#fff;box-shadow:inset 0 0 0 1px rgba(224,140,102,0.7)}
-.rt-myroom .room .head .tt,.rt-white .room .head .tt,.rt-green .room .head .tt,.rt-space .room .head .tt,.rt-sky .room .head .tt{color:#2B2F3A!important}
-.rt-myroom .room .av,.rt-white .room .av,.rt-green .room .av,.rt-space .room .av,.rt-sky .room .av{background:rgba(0,0,0,.12)}
+.rt-white .room .head .tt,.rt-green .room .head .tt,.rt-sky .room .head .tt{color:#2B2F3A!important}
+.rt-white .room .av,.rt-green .room .av,.rt-sky .room .av{background:rgba(0,0,0,.12)}
 .rt-myroom .room.tgr{background:#5A4A70}
 .rt-white .room.tgr{background:#5E5850}
 .rt-green .room.tgr{background:#34502F}

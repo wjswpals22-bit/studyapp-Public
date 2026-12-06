@@ -172,12 +172,12 @@ function ringSvg(size, r, sw, pct, color, track) {
 // dark: 어두운 그림(흰 글씨), bg: 방 배경색, acc: 포인트색, p0/p1: 플래너 카드·히어로 바탕, tx: 글씨, c: 테마별 색점 4개, h: 홈 히어로 그라데이션
 const DESK = [
   { k: 'dok', n: '밤의 독서실', d: '스탠드 하나 켜진 조용한 칸막이 좌석', cat: 'desk', dark: 1, bg: '#1C2440', acc: '#F2B860', p0: '#232B45', p1: '#2C3553', tx: '#ECEAF2', c: ['#E8998A', '#8FAEE6', '#86C29C', '#E8BE6A'], h: ['#34406A', '#242E50', '#18203A'] },
-  { k: 'myroom', n: '노을 지는 내 방', d: '창밖 노을과 꼬마전구가 켜진 내 책상', cat: 'desk', bg: '#E9CFD4', acc: '#D9737A', p0: '#FFF9F8', p1: '#FBE6E6', tx: '#4B3540', c: ['#E8838C', '#8C9BE0', '#7FBF9C', '#EDB25E'], h: ['#9A86CF', '#CC85A0', '#EBA088'] },
+  { k: 'myroom', n: '노을 지는 내 방', d: '창밖 노을과 꼬마전구가 켜진 내 책상', cat: 'desk', bg: '#B8606A', rdark: 1, acc: '#D9737A', p0: '#FFF9F8', p1: '#FBE6E6', tx: '#4B3540', c: ['#E8838C', '#8C9BE0', '#7FBF9C', '#EDB25E'], h: ['#9A86CF', '#CC85A0', '#EBA088'] },
   { k: 'white', n: '햇살 화이트 데스크', d: '하얀 커튼 사이로 들어오는 아침 햇살', cat: 'desk', bg: '#EFEEEC', acc: '#B8955A', p0: '#FFFFFF', p1: '#F4F3F0', tx: '#34322E', c: ['#E0958A', '#8FA9D6', '#8DBA9A', '#DDB76A'], h: ['#C5BEB2', '#A9A296', '#8E877C'] },
   { k: 'black', n: '미드나잇 블랙 데스크', d: '도시 야경 앞, 모니터 라이트 하나', cat: 'desk', dark: 1, bg: '#18181C', acc: '#F0A55A', p0: '#1F1F24', p1: '#2A2A30', tx: '#EDEBE8', c: ['#E8907E', '#8AA6E0', '#7FC29A', '#E8B864'], h: ['#34343C', '#232328', '#141417'] },
   { k: 'green', n: '빗소리 식물 책상', d: '비 오는 창가, 초록 식물과 따뜻한 차', cat: 'desk', bg: '#E3E6D6', acc: '#5E8A55', p0: '#FCFBF4', p1: '#EEF1E2', tx: '#33402F', c: ['#D9876E', '#7E9CC4', '#6FA866', '#D9AE52'], h: ['#7FA276', '#5B8452', '#40653A'] },
   { k: 'magic', n: '별빛 마법학교', d: '초승달 뜬 탑, 빛나는 마법서와 깃펜', cat: 'dream', dark: 1, bg: '#241E38', acc: '#E6C36E', p0: '#2A2440', p1: '#352D50', tx: '#EEE8F6', c: ['#E8908C', '#9AA8F0', '#7FC9A8', '#E6C36E'], h: ['#55468A', '#372C62', '#221A40'] },
-  { k: 'space', n: '궤도 위 공부방', d: '창밖으로 지구가 보이는 우주정거장 책상', cat: 'dream', bg: '#ECEBE8', acc: '#3E7BC4', p0: '#FDFDFC', p1: '#ECF2FA', tx: '#24324A', c: ['#E88E7C', '#4F8DD6', '#59B49A', '#E6B451'], h: ['#4A7CC0', '#2C5698', '#1B3A72'] },
+  { k: 'space', n: '궤도 위 공부방', d: '창밖으로 지구가 보이는 우주정거장 책상', cat: 'dream', bg: '#0B0F1E', rdark: 1, acc: '#3E7BC4', p0: '#FDFDFC', p1: '#ECF2FA', tx: '#24324A', c: ['#E88E7C', '#4F8DD6', '#59B49A', '#E6B451'], h: ['#4A7CC0', '#2C5698', '#1B3A72'] },
   { k: 'deep', n: '심해 유리돔', d: '해파리가 떠다니는 바닷속 유리돔', cat: 'dream', dark: 1, bg: '#0E2F3A', acc: '#E0B45A', p0: '#123844', p1: '#184452', tx: '#E6F2F2', c: ['#F0947E', '#7FB2E6', '#6FD0B4', '#E8C26A'], h: ['#23798A', '#155563', '#0B3541'] },
   { k: 'sky', n: '구름섬 책상', d: '노을 구름 위에 떠 있는 작은 섬의 책상', cat: 'dream', bg: '#DFE6F1', acc: '#E08C66', p0: '#FFFCF8', p1: '#FDEDE4', tx: '#44364A', c: ['#E8907A', '#879FDE', '#7FC2A0', '#EDB65E'], h: ['#F0AE92', '#C997C0', '#8EA4D8'] }
 ];
@@ -188,7 +188,7 @@ const THEMES = [
   { k: 'sea', n: '바닷가 공부방', d: '햇살 좋은 바다와 수달', bg: '#E4EFF1', light: true },
   { k: 'snow', n: '눈 오는 밤', d: '눈 덮인 마을과 펭귄', bg: '#1B2438', light: false },
   { k: 'orb', n: '집중 오브', d: '공부할수록 커지는 빛, 군더더기 없는 집중', bg: '#EEE8DE', light: true },
-  ...DESK.map(t => ({ k: t.k, n: t.n, d: t.d, bg: t.bg, light: !t.dark, isNew: 1 }))
+  ...DESK.map(t => ({ k: t.k, n: t.n, d: t.d, bg: t.bg, light: !t.dark && !t.rdark, isNew: 1 }))
 ];
 const CATS = [
   { k: 'desk', n: '책상', d: '내 책상에 앉아 공부하는 느낌', tone: '#F1E6D6', ink: '#7A5A3A', ks: DESK.filter(t => t.cat === 'desk').map(t => t.k) },
@@ -936,7 +936,7 @@ function sheetProfile() {
     <div class="srow tap" id="pnick"><b>닉네임</b><span>${esc((D.me && D.me.name) || '정하지 않음')}</span>${PEN}</div>
     <div class="srow tap" id="psub"><b>테마 관리</b><span>${subs().length}개</span>${PEN}</div>
     ${window.Android && window.Android.lockInfo ? `<div class="srow tap" id="plock"><b>앱 잠금 · 허용 앱</b><span>${lockState().text}</span>${PEN}</div>` : ''}
-    <div class="srow"><b>앱 버전</b><span>0.1.26</span></div>
+    <div class="srow"><b>앱 버전</b><span>0.1.27</span></div>
     <div style="height:10px"></div>
     <div class="btns"><div class="btn red tap" id="reset" style="flex:1">기록 초기화</div><div class="btn tap" data-close>닫기</div></div>`);
   w.querySelector('#psub').onclick = () => sheetSubjects();
