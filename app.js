@@ -668,7 +668,13 @@ function renderSoon() {
 //  화면 클릭 처리
 // =========================================================
 function toggleTodo(tid) { const f = findTodo(tid); if (!f) return; f.t.done = !f.t.done; save(); }
+// 앱으로 돌아온 직후(사진 고르기 등)나 시트가 닫힌 직후의 엉뚱한 탭으로 테마가 바뀌지 않게 잠깐 막음
+let tapGuard = 0;
+const guardTaps = ms => { tapGuard = Math.max(tapGuard, Date.now() + ms); };
+document.addEventListener('visibilitychange', () => { if (!document.hidden) guardTaps(800); });
+window.addEventListener('focus', () => guardTaps(800));
 screen.addEventListener('click', e => {
+  if (Date.now() < tapGuard && e.target.closest('[data-theme],[data-cat]')) return;
   const dm = e.target.closest('[data-dmode]');
   if (dm) { if (R.dmode !== dm.dataset.dmode) { R.dmode = dm.dataset.dmode; render(); } return; }
   const cb = e.target.closest('[data-cat]');
@@ -738,7 +744,7 @@ function openSheet(html, onMount) {
   return w;
 }
 function closeSheet(instant) {
-  const w = sheetStack.pop(); if (!w) return false;
+  const w = sheetStack.pop(); if (!w) return false; guardTaps(400);
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   if (instant) w.remove(); else { w.classList.remove('open'); setTimeout(() => w.remove(), 260); }
   return true;
@@ -936,7 +942,7 @@ function sheetProfile() {
     <div class="srow tap" id="pnick"><b>닉네임</b><span>${esc((D.me && D.me.name) || '정하지 않음')}</span>${PEN}</div>
     <div class="srow tap" id="psub"><b>테마 관리</b><span>${subs().length}개</span>${PEN}</div>
     ${window.Android && window.Android.lockInfo ? `<div class="srow tap" id="plock"><b>앱 잠금 · 허용 앱</b><span>${lockState().text}</span>${PEN}</div>` : ''}
-    <div class="srow"><b>앱 버전</b><span>0.1.27</span></div>
+    <div class="srow"><b>앱 버전</b><span>0.1.28</span></div>
     <div style="height:10px"></div>
     <div class="btns"><div class="btn red tap" id="reset" style="flex:1">기록 초기화</div><div class="btn tap" data-close>닫기</div></div>`);
   w.querySelector('#psub').onclick = () => sheetSubjects();
