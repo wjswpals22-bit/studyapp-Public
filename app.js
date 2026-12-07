@@ -27,7 +27,7 @@ try {
 if (!D) { D = defaults(); window._src = '처음 시작'; }
 if (D.roomTheme === 'train') D.roomTheme = 'lofi'; // 기차 테마 삭제 (v0.1.24) → 기록은 그대로, 테마만 로파이로
 // 다이아·구매·적용 테마가 바뀔 때마다 기록 (원인 추적용, 내 정보의 앱 버전 줄을 누르면 보임)
-const APPV = '0.1.34';
+const APPV = '0.1.36';
 let _snap = null;
 const snapOf = () => ({ dia: D.dia, th: D.roomTheme || 'lofi', own: (D.owned || []).join(',') });
 function logChange(why) {
@@ -221,7 +221,16 @@ const CATS = [
 // 가격표는 여기 한 곳에서만 바꾸면 됨 (0 = 무료)
 const SHOP = {
   start: 3000,      // 처음 받는 다이아 (테스트용)
-  testCharge: 1000, // 상점 다이아 칩을 누르면 충전되는 양 (테스트용, 결제 없음)
+  testCharge: 1000, // (예전) 테스트 충전량 — 지금은 다이아 상점(packs) 사용
+  // 다이아 상점: n개 + 보너스 b개, 가격(원). 아직 결제 없음 → 누르면 바로 지급
+  packs: [
+    { n: 100, b: 0, won: 1200 },
+    { n: 500, b: 50, won: 5900 },
+    { n: 1000, b: 150, won: 11000, tag: '인기' },
+    { n: 2000, b: 400, won: 22000 },
+    { n: 5000, b: 1200, won: 55000 },
+    { n: 10000, b: 3000, won: 99000, tag: '최고 혜택' }
+  ],
   price: {
     lofi: 0, orb: 0,
     cherry: 300, forest: 400, sea: 400, snow: 500,
@@ -722,6 +731,24 @@ function buyTheme(k) { // 지금은 결제 없이 누르면 바로 구매 (다�
 }
 // 다시 그려도 보던 위치(스크롤) 그대로
 function renderKeep() { const sc = (screen.querySelector('.scroll') || {}).scrollTop || 0; render(); const n = screen.querySelector('.scroll'); if (n) n.scrollTop = sc; }
+// 다이아 상점 (결제 시스템 전: 누르면 바로 지급)
+function sheetDiaShop() {
+  const body = () => `<div class="dsbal">${DIA}<span>보유 다이아</span><b class="num">${diaFmt(D.dia)}</b></div>
+    <div class="dslist">${SHOP.packs.map((pk, i) => `<div class="dsp tap" data-pack="${i}">
+      <div class="dsi">${DIA}</div>
+      <div class="dsn"><b class="num">${diaFmt(pk.n + pk.b)}개${pk.tag ? `<u>${pk.tag}</u>` : ''}</b>${pk.b ? `<span>${diaFmt(pk.n)} + 보너스 ${diaFmt(pk.b)}</span>` : '<span>기본</span>'}</div>
+      <div class="dsw num">${pk.won.toLocaleString('ko-KR')}원</div></div>`).join('')}</div>
+    <p class="dsnote">지금은 테스트 기간이라 실제 결제 없이 바로 지급돼요</p>`;
+  openSheet(`${title('다이아 충전')}<div id="dsb">${body()}</div>`, w => {
+    w.querySelector('#dsb').onclick = e => {
+      const el = e.target.closest('[data-pack]'); if (!el) return;
+      const pk = SHOP.packs[+el.dataset.pack], add = pk.n + pk.b;
+      D.dia += add; save(`다이아 상점 ${diaFmt(add)}개 구매`);
+      w.querySelector('#dsb').innerHTML = body(); renderKeep();
+      toast(`다이아 ${diaFmt(add)}개를 받았어요`);
+    };
+  });
+}
 function renderSoon() {
   const shop = R.tab === 'shop';
   if (shop) return renderShop();
@@ -766,7 +793,7 @@ screen.addEventListener('click', e => {
     else if (a === 'today') openDay(todayKey());
     else if (a === 'back') { R.day = null; R.dmode = 'plan'; render(); }
     else if (a === 'shopback') { R.shopCat = null; render(); }
-    else if (a === 'diacharge') { D.dia += SHOP.testCharge; save('다이아 충전(테스트) 버튼'); renderKeep(); toast(`테스트 충전 · 다이아 ${diaFmt(SHOP.testCharge)}개`); }
+    else if (a === 'diacharge') sheetDiaShop();
     else if (a === 'vow') sheetVow();
     else if (a === 'lock') sheetLock();
     else if (a === 'addplan') sheetTodo(null);

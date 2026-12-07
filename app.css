@@ -830,3 +830,45 @@ input,textarea{user-select:text;-webkit-user-select:text}
 .lglist ul{list-style:none;margin:0;padding:0}
 .lglist li{font-size:13px;color:#1F2A44;padding:7px 0;border-bottom:1px solid #EEF1F6;line-height:1.4}
 .lglist li small{display:block;font-size:11px;color:#8B95A1}
+/* ===== 커뮤니티 첫 화면 (게시판 모음 + 인기글) v0.1.35 ===== */
+.cnote{margin:0 4px 4px;font-size:12px;color:#8B95A1;line-height:1.45}
+.csec{display:flex;align-items:center;justify-content:space-between;margin:16px 4px 8px}
+.csec b{font-size:16px;font-weight:700;letter-spacing:-.3px;color:#191F28}
+.csec span{display:flex;align-items:center;font-size:12.5px;font-weight:600;color:#8B95A1}
+.csec svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.cboards,.chot{background:#fff;border-radius:20px;padding:4px 16px}
+.cbrow{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #F2F4F6}
+.cbrow:last-child,.chrow:last-child{border:none}
+.cbrow .dot{width:8px;height:8px;border-radius:50%;flex:none}
+.cbrow .tx,.chrow .tx{flex:1;min-width:0}
+.cbrow b{display:flex;align-items:center;gap:5px;font-size:14.5px;font-weight:700;letter-spacing:-.3px;color:#191F28}
+.cbrow .nw{width:5px;height:5px;border-radius:50%;background:#1F2A44}
+.cbrow p{font-size:13px;color:#6B7684;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cbrow .tm{flex:none;font-size:11.5px;color:#B0B8C1;align-self:flex-start;margin-top:3px}
+.chrow{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #F2F4F6}
+.crk{flex:none;width:18px;font-size:15px;font-weight:800;color:#1F2A44;text-align:center}
+.chrow b{display:block;font-size:14.5px;font-weight:600;letter-spacing:-.3px;color:#191F28;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chrow p{display:flex;align-items:center;gap:9px;margin-top:3px;font-size:12px;color:#8B95A1}
+.chrow p span{display:flex;align-items:center;gap:3px}
+.chrow p span:first-child{color:#4E5968;font-weight:600}
+.chrow svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+.chrow .lk{color:#E5574A}.chrow .lk svg{fill:currentColor}
+.cm1 .crk{width:auto;font-size:13px;margin-right:2px}
+.cm1:empty{display:none}
+.chd .av{margin-left:auto}
+
+/* 다이아 상점 시트 */
+.dsbal{display:flex;align-items:center;gap:6px;padding:12px 14px;border-radius:14px;background:#F2F4F6;margin:4px 0 12px;font-size:14px;color:#4E5968}
+.dsbal .dia{width:20px;height:20px}
+.dsbal b{margin-left:auto;font-size:18px;font-weight:800;color:#1F2A44}
+.dslist{display:flex;flex-direction:column;gap:8px}
+.dsp{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:#fff;box-shadow:0 0 0 1px #E5E8EB}
+.dsp:active{background:#F7F8FA}
+.dsi{width:38px;height:38px;border-radius:12px;background:#EAF6FD;display:flex;align-items:center;justify-content:center;flex:none}
+.dsi .dia{width:22px;height:22px}
+.dsn{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;position:relative}
+.dsn b{font-size:16px;font-weight:800;color:#1F2A44}
+.dsn span{font-size:12px;color:#8B95A1}
+.dsn u{display:inline-block;vertical-align:2px;margin-left:6px;text-decoration:none;font-size:10px;font-weight:700;color:#fff;background:#3E8FC9;border-radius:6px;padding:1px 6px;line-height:14px}
+.dsw{flex:none;height:34px;padding:0 12px;border-radius:10px;background:#1F2A44;color:#fff;font-size:14px;font-weight:700;display:flex;align-items:center}
+.dsnote{margin:12px 0 4px;text-align:center;font-size:12px;color:#8B95A1}

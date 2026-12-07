@@ -5,14 +5,16 @@
    나중에 서버를 붙일 때는 아래 Store 의 함수 안만 fetch() 로 바꾸면 돼요.
    (화면 코드는 모두 Store 를 통해서만 데이터를 읽고 써요. 모든 함수가 Promise 를 돌려줘요.)
    ========================================================= */
-const BOARDS = [
-  { k: 'all', n: '전체' },
-  { k: 'proof', n: '공부 인증', d: '오늘 공부한 기록을 인증해요' },
-  { k: 'qna', n: '질문', d: '모르는 문제, 공부법을 물어봐요' },
-  { k: 'free', n: '자유', d: '공부하다 쉬는 시간에 수다' },
-  { k: 'group', n: '스터디 모집', d: '같이 공부할 친구를 찾아요' },
-  { k: 'tip', n: '정보', d: '시험 정보, 공부 꿀팁을 나눠요' },
+const BOARDS = [ // 커뮤니티 첫 화면에 이 순서로 보여요
+  { k: 'free', n: '자유', d: '공부하다 쉬는 시간에 수다', c: '#9DB9EE' },
+  { k: 'proof', n: '공부 인증', d: '오늘 공부한 기록을 인증해요', c: '#93CFA8' },
+  { k: 'qna', n: '공부 질문', d: '모르는 문제, 공부법을 물어봐요', c: '#F2C878' },
+  { k: 'tip', n: '수험 정보', d: '시험 일정, 공부 꿀팁을 나눠요', c: '#8ECFD0' },
+  { k: 'group', n: '스터디 모집', d: '같이 공부할 친구를 찾아요', c: '#B9A6E8' },
+  { k: 'worry', n: '고민 상담', d: '슬럼프, 진로 고민을 털어놔요', c: '#F4A99A' },
 ];
+const HOT = { k: 'hot', n: '인기글', d: '최근 7일 동안 좋아요·댓글이 많은 글' };
+const boardOf = k => k === 'hot' ? HOT : BOARDS.find(b => b.k === k) || BOARDS[0];
 const boardName = k => (BOARDS.find(b => b.k === k) || {}).n || '';
 
 // ---------- 저장소 (서버 자리) ----------
@@ -26,8 +28,16 @@ const Store = (() => {
     { id: 'ex3', ex: 1, board: 'group', author: { id: 'u_fox', name: '여우의서재' }, title: '아침 7시 기상 스터디 같이 하실 분 (3/5)', body: '매일 7시에 스터디룸 들어와서 공부 시작 인증하는 방식이에요. 주말은 자율! 댓글 남겨주세요', at: now - 9 * H, likes: [], comments: [] },
     { id: 'ex4', ex: 1, board: 'free', author: { id: 'u_cat', name: '새벽고양이' }, title: '로파이 고양이 테마 너무 좋다', body: '비 오는 소리 틀어놓고 하니까 집중 잘 돼요', at: now - 26 * H, likes: ['u_bear', 'u_owl', 'u_fox'], comments: [] },
     { id: 'ex5', ex: 1, board: 'tip', author: { id: 'u_bear', name: '공부하는곰' }, title: '타임테이블 계획 세울 때 꿀팁', body: '할 일 시간을 딱 맞게 잡지 말고 10~20분씩 여유를 두면 밀려도 하루가 안 무너져요.', at: now - 50 * H, likes: ['u_fox'], comments: [] },
+    { id: 'ex6', ex: 1, board: 'worry', author: { id: 'u_owl', name: '밤샘부엉이' }, title: '모의고사 망치고 멘탈이 나갔어요', body: '3주 동안 열심히 했는데 점수가 그대로예요. 계속 이렇게 하는 게 맞는지 모르겠어요', at: now - 3 * H, likes: ['u_bear', 'u_cat', 'u_fox', 'u_deer'], comments: [{ id: 'c4', author: { id: 'u_deer', name: '느긋한사슴' }, body: '점수는 계단식으로 올라요. 저도 두 달 그대로였다가 한 번에 올랐어요', at: now - 2.6 * H }, { id: 'c5', author: { id: 'u_bear', name: '공부하는곰' }, body: '틀린 문제 유형만 따로 모아보세요. 생각보다 몇 개 안 돼요', at: now - 2.2 * H }, { id: 'c6', author: { id: 'u_cat', name: '새벽고양이' }, body: '오늘은 푹 자고 내일 다시 해요 화이팅', at: now - 1.8 * H }] },
+    { id: 'ex7', ex: 1, board: 'tip', author: { id: 'u_deer', name: '느긋한사슴' }, title: '시험 2주 전 복습 순서 정리', body: '1주차: 개념 노트 한 번 훑기 + 틀린 문제 다시 풀기\n2주차: 기출 시간 재고 풀기, 마지막 3일은 오답만', at: now - 7 * H, likes: ['u_bear', 'u_owl', 'u_cat', 'u_fox', 'u_mole'], comments: [{ id: 'c7', author: { id: 'u_mole', name: '두더지공부' }, body: '저장해갑니다', at: now - 6 * H }] },
+    { id: 'ex8', ex: 1, board: 'free', author: { id: 'u_mole', name: '두더지공부' }, title: '도서관 자리 맡기 성공', body: '창가 자리 잡았어요 오늘은 8시간 목표!', at: now - 40 * 60e3, likes: ['u_deer'], comments: [] },
+    { id: 'ex9', ex: 1, board: 'qna', author: { id: 'u_deer', name: '느긋한사슴' }, title: '국어 비문학 시간 줄이는 법 있나요?', body: '한 지문에 10분 넘게 걸려요. 문단 요약하면서 읽으면 더 느려지는 것 같은데 어떻게 하세요?', at: now - 1.2 * H, likes: [], comments: [] },
+    { id: 'ex10', ex: 1, board: 'proof', author: { id: 'u_mole', name: '두더지공부' }, title: '30일 연속 공부 달성', body: '매일 2시간 이상 채우기 한 달 성공했어요. 다음 목표는 60일!', at: now - 20 * H, likes: ['u_bear', 'u_owl', 'u_cat', 'u_fox', 'u_deer', 'u_x1'], comments: [{ id: 'c8', author: { id: 'u_fox', name: '여우의서재' }, body: '와 진짜 대단해요', at: now - 19 * H }, { id: 'c9', author: { id: 'u_owl', name: '밤샘부엉이' }, body: '자극 받고 갑니다', at: now - 18 * H }] },
+    { id: 'ex11', ex: 1, board: 'group', author: { id: 'u_cat', name: '새벽고양이' }, title: '밤 10시~1시 같이 공부해요 (2/4)', body: '스터디룸에서 같이 켜놓고 공부해요. 말 안 해도 돼요!', at: now - 30 * H, likes: ['u_mole'], comments: [] },
   ] });
-  const load = () => { if (db) return db; try { db = JSON.parse(localStorage.getItem(CKEY)); } catch (e) { db = null; } if (!db || !db.posts) { db = seed(); persist(); } return db; };
+  const load = () => { if (db) return db; try { db = JSON.parse(localStorage.getItem(CKEY)); } catch (e) { db = null; } if (!db || !db.posts) { db = seed(); persist(); }
+    else if (!db.v2) { const have = new Set(db.posts.map(p => p.id)); for (const p of seed().posts) if (!have.has(p.id)) db.posts.push(p); db.posts.sort((x, y) => y.at - x.at); }
+    db.v2 = 1; return db; };
   const persist = () => { try { localStorage.setItem(CKEY, JSON.stringify(db)); } catch (e) { toast('저장 공간이 부족해요. 사진을 줄여주세요'); throw e; } };
   const clone = x => JSON.parse(JSON.stringify(x));
   const find = id => load().posts.find(p => p.id === id);
@@ -38,6 +48,12 @@ const Store = (() => {
       if (q) a = a.filter(p => (p.title + ' ' + p.body).includes(q));
       a.sort(sort === 'hot' ? (x, y) => score(y) - score(x) || y.at - x.at : (x, y) => y.at - x.at);
       return clone(a);
+    },
+    async latest() { const m = {}; for (const p of load().posts) if (!m[p.board] || p.at > m[p.board].at) m[p.board] = p; return clone(m); },
+    async hot(n = 50) { // 최근 7일 글 중 좋아요·댓글이 있는 글 (없으면 전체 기간)
+      const all = load().posts.filter(p => score(p) > 0), wk = Date.now() - 7 * 864e5;
+      let a = all.filter(p => p.at >= wk); if (a.length < 3) a = all;
+      return clone(a.sort((x, y) => score(y) - score(x) || y.at - x.at).slice(0, n));
     },
     async get(id) { const p = find(id); return p ? clone(p) : null; },
     async create({ board, title, body, img, study }) {
@@ -72,6 +88,7 @@ const IC = {
   back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
   more: '<svg viewBox="0 0 24 24"><circle cx="12" cy="5.5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="18.5" r="1.4"/></svg>',
   img: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 15l-5-4.5-8 8"/></svg>',
+  next: '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>',
   send: '<svg viewBox="0 0 24 24"><path d="M4 12l16-7-6 15-2.5-6z"/></svg>',
 };
 function studyCard(st) {
@@ -96,34 +113,59 @@ function pickImage(cb) { // 사진 고르기 → 긴 변 900px JPEG
 }
 
 // ---------- 화면 상태 ----------
-const C = { board: 'all', sort: 'new', post: null, write: null, scroll: 0 };
+// board: 'home' = 게시판 모음(첫 화면), 'hot' = 인기글, 그 외 = 각 게시판
+const C = { board: 'home', sort: 'new', post: null, write: null, scroll: 0, hscroll: 0 };
 window.commBack = function () {
   if (C.write) { leaveWrite(); return true; }
   if (C.post) { C.post = null; renderCommunity(); return true; }
-  if (C.board !== 'all') { C.board = 'all'; renderCommunity(); return true; }
+  if (C.board !== 'home') { C.board = 'home'; C.scroll = 0; renderCommunity(); return true; }
   return false;
 };
 
 function renderCommunity() {
   if (C.write) return renderWrite();
   if (C.post) return renderPost();
+  if (C.board === 'home') return renderHome();
   renderList();
 }
 
-// ----- 글 목록 -----
-async function renderList() {
-  const posts = await Store.list({ board: C.board, sort: C.sort });
-  const b = BOARDS.find(x => x.k === C.board);
-  screen.innerHTML = `<div class="scroll comm"><div class="wrap">
-    <div class="head" style="padding:0 4px"><span class="tt">커뮤니티</span><div class="av tap" data-act="profile">${AV}</div></div>
-    <div class="cbd">${BOARDS.map(x => `<span class="tap${x.k === C.board ? ' on' : ''}" data-cb="${x.k}">${x.n}</span>`).join('')}</div>
-    <div class="csub"><span>${b.d ? esc(b.d) : '모든 게시판의 글'}</span><div class="csort"><span class="tap${C.sort === 'new' ? ' on' : ''}" data-cs="new">최신</span><span class="tap${C.sort === 'hot' ? ' on' : ''}" data-cs="hot">인기</span></div></div>
-    <div class="clist">${posts.length ? posts.map(p => `<div class="cpost tap" data-cp="${p.id}">
-      <div class="cm1"><em>${boardName(p.board)}</em>${p.ex ? '<u>예시</u>' : ''}</div>
+const postRow = (p, rank) => `<div class="cpost tap" data-cp="${p.id}">
+      <div class="cm1">${rank ? `<span class="crk num">${rank}</span>` : ''}${C.board === 'hot' ? `<em>${boardName(p.board)}</em>` : ''}${p.ex ? '<u>예시</u>' : ''}</div>
       <div class="cbody"><div class="tx"><b>${esc(p.title)}</b><p>${esc(p.body)}</p></div>${p.img ? `<img src="${p.img}" alt="">` : ''}</div>
       ${p.study ? `<div class="cst"><i></i>오늘 공부 <b class="num">${hm(p.study.sec)}</b></div>` : ''}
       <div class="cmeta"><span class="au">${esc(p.author.name)}</span><span>${ago(p.at)}</span><span class="rr"><span class="${p.likes.includes(me().id) ? 'lk' : ''}">${IC.heart}${p.likes.length}</span><span>${IC.cmt}${p.comments.length}</span></span></div>
-    </div>`).join('') : `<div class="cempty"><b>아직 글이 없어요</b><p>첫 글을 남겨보세요</p></div>`}</div>
+    </div>`;
+
+// ----- 커뮤니티 첫 화면: 게시판별 최근 글 + 인기글 -----
+async function renderHome() {
+  const [last, hot] = await Promise.all([Store.latest(), Store.hot(4)]);
+  const DAY = 864e5;
+  screen.innerHTML = `<div class="scroll comm"><div class="wrap">
+    <div class="head" style="padding:0 4px"><span class="tt">커뮤니티</span><div class="av tap" data-act="profile">${AV}</div></div>
+    <div class="cnote">서버 연결 전이라 예시 글이 보여요. 내 글은 이 폰에만 저장돼요.</div>
+    <div class="csec"><b>게시판</b></div>
+    <div class="cboards">${BOARDS.map(b => { const p = last[b.k], nw = p && Date.now() - p.at < DAY;
+      return `<div class="cbrow tap" data-cb="${b.k}"><i class="dot" style="background:${b.c}"></i>
+        <div class="tx"><b>${b.n}${nw ? '<span class="nw"></span>' : ''}</b><p>${p ? esc(p.title) : '아직 글이 없어요'}</p></div>
+        <span class="tm">${p ? ago(p.at) : ''}</span></div>`; }).join('')}</div>
+    <div class="csec"><b>인기글</b><span class="tap" data-cb="hot">전체 보기${IC.next}</span></div>
+    <div class="chot">${hot.length ? hot.map((p, i) => `<div class="chrow tap" data-cp="${p.id}"><span class="crk num">${i + 1}</span>
+        <div class="tx"><b>${esc(p.title)}</b><p><span>${boardName(p.board)}</span><span class="${p.likes.includes(me().id) ? 'lk' : ''}">${IC.heart}${p.likes.length}</span><span>${IC.cmt}${p.comments.length}</span></p></div></div>`).join('')
+      : '<div class="cnone">좋아요·댓글을 받은 글이 여기에 모여요</div>'}</div>
+    <div style="height:110px"></div>
+  </div></div>
+  <div class="cfab tap" data-cw="1">${IC.pen}글쓰기</div>`;
+  const sc = screen.querySelector('.scroll'); if (sc) sc.scrollTop = C.hscroll;
+}
+
+// ----- 게시판 글 목록 (각 게시판 / 인기글) -----
+async function renderList() {
+  const hot = C.board === 'hot', b = boardOf(C.board);
+  const posts = hot ? await Store.hot() : await Store.list({ board: C.board, sort: C.sort });
+  screen.innerHTML = `<div class="scroll comm"><div class="wrap">
+    <div class="head chd"><button class="bk tap" data-cx="home">${IC.back}</button><span class="tt">${b.n}</span><div class="av tap" data-act="profile">${AV}</div></div>
+    <div class="csub"><span>${esc(b.d)}</span>${hot ? '' : `<div class="csort"><span class="tap${C.sort === 'new' ? ' on' : ''}" data-cs="new">최신</span><span class="tap${C.sort === 'hot' ? ' on' : ''}" data-cs="hot">인기</span></div>`}</div>
+    <div class="clist">${posts.length ? posts.map((p, i) => postRow(p, hot ? i + 1 : 0)).join('') : `<div class="cempty"><b>아직 글이 없어요</b><p>${hot ? '좋아요·댓글을 받은 글이 여기에 모여요' : '첫 글을 남겨보세요'}</p></div>`}</div>
     <div style="height:110px"></div>
   </div></div>
   <div class="cfab tap" data-cw="1">${IC.pen}글쓰기</div>`;
@@ -133,7 +175,7 @@ async function renderList() {
 // ----- 글 보기 -----
 async function renderPost() {
   const p = await Store.get(C.post);
-  if (!p) { C.post = null; return renderList(); }
+  if (!p) { C.post = null; return renderCommunity(); }
   const mine = p.author.id === me().id, liked = p.likes.includes(me().id);
   screen.innerHTML = `<div class="scroll comm cview"><div class="wrap">
     <div class="head chd"><button class="bk tap" data-cx="back">${IC.back}</button><span class="tt">${boardName(p.board)}</span>${mine ? `<button class="bk tap" data-cx="more">${IC.more}</button>` : '<span style="width:32px"></span>'}</div>
@@ -158,7 +200,7 @@ function renderWrite() {
   screen.innerHTML = `<div class="scroll comm cwrite"><div class="wrap">
     <div class="head chd"><button class="bk tap" data-cw="close">${XI}</button><span class="tt">${w.id ? '글 수정' : '글쓰기'}</span><span class="cok tap${w.title.trim() && w.body.trim() ? '' : ' dis'}" data-cw="post">${w.id ? '완료' : '등록'}</span></div>
     <div class="lb">게시판</div>
-    <div class="cbd cbd2">${BOARDS.slice(1).map(x => `<span class="tap${x.k === w.board ? ' on' : ''}" data-wb="${x.k}">${x.n}</span>`).join('')}</div>
+    <div class="cbd cbd2">${BOARDS.map(x => `<span class="tap${x.k === w.board ? ' on' : ''}" data-wb="${x.k}">${x.n}</span>`).join('')}</div>
     <div class="cf"><input id="cwT" maxlength="40" placeholder="제목" value="${esc(w.title)}"></div>
     <div class="cf"><textarea id="cwB" maxlength="2000" placeholder="${w.board === 'qna' ? '궁금한 내용을 적어주세요' : w.board === 'group' ? '언제, 어떻게, 몇 명이서 공부할지 적어주세요' : '내용을 입력하세요'}">${esc(w.body)}</textarea></div>
     ${w.img ? `<div class="cwimg"><img src="${w.img}" alt=""><span class="tap" data-cw="noimg">${XI}</span></div>` : ''}
@@ -173,7 +215,7 @@ function renderWrite() {
 function openWrite(edit) {
   const go = () => {
     C.write = edit ? { id: edit.id, board: edit.board, title: edit.title, body: edit.body, img: edit.img, study: edit.study }
-      : { board: C.board === 'all' ? 'free' : C.board, title: '', body: '', img: null, study: null };
+      : { board: BOARDS.some(x => x.k === C.board) ? C.board : 'free', title: '', body: '', img: null, study: null };
     if (!edit && C.write.board === 'proof') C.write.study = todayStudy();
     renderWrite();
   };
@@ -203,9 +245,10 @@ screen.addEventListener('click', async e => {
   if (R.tab !== 'community') return;
   const t = e.target.closest('[data-cb],[data-cs],[data-cp],[data-cw],[data-wb],[data-cx],[data-cdel]'); if (!t) return;
   const ds = t.dataset;
-  if (ds.cb) { C.board = ds.cb; C.scroll = 0; renderList(); }
+  const keep = () => { const sc = screen.querySelector('.scroll'); if (sc) C[C.board === 'home' ? 'hscroll' : 'scroll'] = sc.scrollTop; };
+  if (ds.cb) { keep(); C.board = ds.cb; C.scroll = 0; C.sort = 'new'; renderList(); }
   else if (ds.cs) { C.sort = ds.cs; C.scroll = 0; renderList(); }
-  else if (ds.cp) { const sc = screen.querySelector('.scroll'); C.scroll = sc ? sc.scrollTop : 0; C.post = ds.cp; renderPost(); }
+  else if (ds.cp) { keep(); C.post = ds.cp; renderPost(); }
   else if (ds.wb) { const w = C.write; w.board = ds.wb; w.study = ds.wb === 'proof' ? (w.study || todayStudy()) : null; renderWrite(); }
   else if (ds.cw) {
     const w = C.write;
@@ -224,7 +267,8 @@ screen.addEventListener('click', async e => {
       C.write = null; renderPost();
     }
   } else if (ds.cx) {
-    if (ds.cx === 'back') { C.post = null; renderList(); }
+    if (ds.cx === 'back') { C.post = null; renderCommunity(); }
+    else if (ds.cx === 'home') { C.board = 'home'; C.scroll = 0; renderHome(); }
     else if (ds.cx === 'like') { await Store.like(C.post); renderPost(); }
     else if (ds.cx === 'send') {
       const ta = $('#cmIn'), v = ta.value.trim(); if (!v) return;
@@ -235,7 +279,7 @@ screen.addEventListener('click', async e => {
       const p = await Store.get(C.post);
       const w = openSheet(`${title('내 글')}<div style="height:8px"></div><div class="srow tap" id="pEd"><b>수정하기</b></div><div class="srow tap" id="pDl"><b style="color:#E5574A">삭제하기</b></div>`);
       w.querySelector('#pEd').onclick = () => { closeSheet(true); openWrite(p); };
-      w.querySelector('#pDl').onclick = () => { closeSheet(true); askConfirm('글을 삭제하시겠습니까?', '삭제한 글은 되돌릴 수 없어요', async () => { closeSheet(true); await Store.remove(p.id); C.post = null; renderList(); toast('글을 삭제했어요'); }); };
+      w.querySelector('#pDl').onclick = () => { closeSheet(true); askConfirm('글을 삭제하시겠습니까?', '삭제한 글은 되돌릴 수 없어요', async () => { closeSheet(true); await Store.remove(p.id); C.post = null; renderCommunity(); toast('글을 삭제했어요'); }); };
     }
   } else if (ds.cdel) askConfirm('댓글을 삭제하시겠습니까?', '', async () => { await Store.uncomment(C.post, ds.cdel); renderPost(); });
 });
