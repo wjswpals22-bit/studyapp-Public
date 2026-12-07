@@ -1,4 +1,5 @@
 'use strict';
+document.head.insertAdjacentHTML('beforeend', `<style>${orbCss()}</style>`);
 /* =========================================================
    공부어플 — 홈 / 플래너 / 스터디룸 / 상점 / 커뮤니티
    모든 데이터는 기기 안(localStorage)에 저장됨
@@ -17,8 +18,31 @@ function defaults() {
   return { subjects: subs, sessions: [], running: null, lastSid: null, plans: {}, vows: {}, vowHome: true, ddays: [], ddSel: null };
 }
 let D;
-try { D = JSON.parse(localStorage.getItem(KEY)) || defaults(); } catch (e) { D = defaults(); }
-function save() { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) { } }
+try { D = JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { D = null; }
+// 앱(APK)에서는 기록을 앱 파일에도 백업 → 둘 중 더 나중에 저장된 쪽을 씀 (업데이트 직후 마지막 변경이 사라지던 문제)
+try {
+  const nb = window.Android && Android.restore ? Android.restore() : '';
+  const B = nb ? JSON.parse(nb) : null;
+  if (B && (!D || (B._ts || 0) > (D._ts || 0))) { D = B; window._src = '앱 백업'; } else if (D) window._src = '기본 저장소';
+} catch (e) { }
+if (!D) { D = defaults(); window._src = '처음 시작'; }
+if (D.roomTheme === 'train') D.roomTheme = 'lofi'; // 기차 테마 삭제 (v0.1.24) → 기록은 그대로, 테마만 로파이로
+// 다이아·구매·적용 테마가 바뀔 때마다 기록 (원인 추적용, 내 정보의 앱 버전 줄을 누르면 보임)
+const APPV = '0.2.4';
+let _snap = null;
+const snapOf = () => ({ dia: D.dia, th: D.roomTheme || 'lofi', own: (D.owned || []).join(',') });
+function logChange(why) {
+  const n = snapOf(), o = _snap; _snap = n;
+  if (!o || (o.dia === n.dia && o.th === n.th && o.own === n.own)) return;
+  D._log = (D._log || []).slice(-39);
+  D._log.push({ t: Date.now(), v: APPV, why, dia: [o.dia, n.dia], th: [o.th, n.th], own: o.own === n.own ? undefined : n.own });
+}
+function save(why) {
+  if (typeof D.dia === 'number') logChange(why || '');
+  D._ts = Date.now(); const js = JSON.stringify(D);
+  try { localStorage.setItem(KEY, js); } catch (e) { }
+  try { if (window.Android && Android.backup) Android.backup(js); } catch (e) { }
+}
 save();
 
 // ---------- 날짜/시간 도우미 ----------
@@ -58,14 +82,22 @@ function selDday() { return D.ddays.find(x => x.id === D.ddSel) || null; }
 
 // ---------- 공부 기록 계산 ----------
 const sub = id => D.subjects.find(s => s.id === id);
+const subs = () => D.subjects.filter(s => !s.hidden); // 삭제한 테마는 숨김(지난 기록은 남김)
+function removeSub(id) { // 테마 삭제: 오늘부터의 할 일만 지우고, 지난 날짜 기록은 그대로 둠
+  const s = sub(id); if (!s) return;
+  if (D.running && D.running.sid === id) stopTimer(true);
+  s.hidden = true; const tk = todayKey();
+  for (const k in D.plans) if (k >= tk) D.plans[k] = D.plans[k].filter(p => p.sid !== id);
+  save();
+}
 function allSessions() { const a = D.sessions.slice(); if (D.running) a.push({ sid: D.running.sid, tid: D.running.tid, s: D.running.start, e: Date.now() }); return a; }
-function studiedSec(dayKey, sid) { // 해당 날짜(0~24시)에 겹치는 공부시간(초)
-  const a = kdate(dayKey).getTime(), b = a + 864e5; let t = 0;
+function studiedSec(dayKey, sid, upto) { // 해당 날짜(0~24시)에 겹치는 공부시간(초). upto: 그날 0시부터 몇 ms까지만 셀지
+  const a = kdate(dayKey).getTime(), b = a + (upto != null ? Math.min(upto, 864e5) : 864e5); let t = 0;
   for (const r of allSessions()) { if (sid && r.sid !== sid) continue; const x = Math.max(r.s, a), y = Math.min(r.e, b); if (y > x) t += y - x; }
   return t / 1000;
 }
 function todoSec(tid) { let t = 0; for (const r of allSessions()) if (r.tid === tid) t += r.e - r.s; return t / 1000; }
-const durMin = t => t.kind === 'time' && t.st && t.en ? Math.max(0, toMin(t.en) - toMin(t.st)) : 0;
+const durMin = t => { if (t.kind !== 'time' || !t.st || !t.en) return 0; let d = toMin(t.en) - toMin(t.st); if (d <= 0) d += 1440; return d; }; // 23:00~01:00 처럼 자정을 넘어도 계산
 function dayTodos(k) { // [{p, s, t}] 시간 순(시간 할 일 먼저), 체크 할 일은 뒤
   const out = [];
   for (const p of D.plans[k] || []) { const s = sub(p.sid); if (!s) continue; for (const t of p.todos) out.push({ p, s, t }); }
@@ -87,13 +119,42 @@ function startTimer(sid, tid) {
   if (D.running && D.running.sid === sid && D.running.tid === tid) return;
   if (D.running) stopTimer(true);
   D.running = { sid, tid, start: Date.now() }; D.lastSid = sid; D.lastTid = tid; save(); native('keepScreenOn', true);
+  native('studyStart', runLabelOf(D.running));
 }
-function stopTimer(silent) {
+function runLabelOf(r) { const f = r.tid && findTodo(r.tid); return f ? f.t.t : (sub(r.sid) || {}).name || '자유 공부'; }
+function stopTimer(silent, endAt, why) { // endAt: 앱 밖에서 멈춘 시각 (없으면 지금)
   if (!D.running) return;
-  const r = D.running, e = Date.now();
-  if (e - r.start >= 5000) D.sessions.push({ sid: r.sid, tid: r.tid, s: r.start, e });
-  D.running = null; save(); native('keepScreenOn', false);
-  if (!silent) { const f = r.tid && findTodo(r.tid); toast(`${f ? f.t.t : (sub(r.sid) || {}).name || ''} ${kdur((e - r.start) / 60000)} 기록했어요`); }
+  const r = D.running, e = Math.max(r.start, Math.min(Date.now(), endAt || Date.now()));
+  if (e - r.start >= 1000) D.sessions.push({ sid: r.sid, tid: r.tid, s: r.start, e }); // 1초 이상이면 기록
+  D.running = null; save(); native('keepScreenOn', false); native('studyStop');
+  const sec = Math.floor((e - r.start) / 1000);
+  if (silent) return;
+  if (sec >= 60) sheetSummary(r, sec, why); // 1분 이상 공부하면 마무리 요약
+  else toast(sec < 1 ? '1초보다 짧아서 기록하지 않았어요' : `${why || ''}${runLabelOf(r)} ${sec}초 기록했어요`);
+}
+function sheetSummary(r, sec, why) { // 공부를 끝냈을 때 보여주는 요약
+  const f = r.tid && findTodo(r.tid), s = sub(r.sid) || { c: '#B5BEC9', name: '자유 공부' };
+  const tk = todayKey(), tot = studiedSec(tk), gm = goalMin(tk);
+  const need = f && f.t.kind === 'time' ? durMin(f.t) * 60 : 0, got = f ? todoSec(f.t.id) : 0;
+  const canDone = f && !f.t.done;
+  const w = openSheet(`${title(why ? why.replace(/ · $/, '') : '수고했어요!')}
+    <div class="sumx"><div class="sl"><i style="background:${s.c}"></i>${esc(s.name)}${f ? ` · ${esc(f.t.t)}` : ''}</div>
+      <div class="sb num">${kdur(sec / 60)}</div><div class="sc">이번에 공부한 시간</div>
+      <div class="sg"><div><small>오늘 총 공부</small><b class="num">${kdur(tot / 60)}</b>${gm ? `<em>목표 ${kdur(gm)}</em>` : ''}</div><div><small>${need ? '이 할 일 누적' : '오늘 목표 달성'}</small><b class="num">${need ? kdur(got / 60) : gm ? `${Math.min(100, Math.round(tot / 60 / gm * 100))}%` : '-'}</b>${need ? `<em>목표 ${kdur(need / 60)}</em>` : ''}</div></div></div>
+    <div class="btns">${canDone ? '<div class="btn sub tap" id="smd">할 일 완료</div>' : ''}<div class="btn tap" data-close>확인</div></div>`);
+  const d = w.querySelector('#smd'); if (d) d.onclick = () => { f.t.done = true; save(); closeSheet(); render(); toast('할 일을 완료했어요'); };
+}
+// 앱을 나가거나 꺼서 네이티브 쪽에서 공부가 멈췄는지 확인
+function syncNative() {
+  if (!window.Android || !window.Android.takeStop) return false;
+  const [atS, why] = String(window.Android.takeStop()).split('|'), at = +atS;
+  if (at && D.running) { stopTimer(false, at, why === 'end' ? '공부를 끝냈어요 · ' : '앱을 나가서 공부를 멈췄어요 · '); return true; }
+  if (D.running && !window.Android.serviceAlive()) {
+    const b = +window.Android.lastBeat();
+    if (b) { stopTimer(false, b, '앱이 꺼져서 공부를 멈췄어요 · '); return true; }
+    native('studyStart', runLabelOf(D.running)); // 이전 버전에서 켜 둔 타이머 → 이어서 잠금
+  }
+  return false;
 }
 function checkAutoDone() { // 시간 할 일은 목표 시간을 채우면 자동으로 완료
   if (!D.running || !D.running.tid) return false;
@@ -107,9 +168,12 @@ function native(fn, ...a) { try { if (window.Android && window.Android[fn]) wind
 
 // ---------- 아이콘 ----------
 const PLAY = '<svg class="play" viewBox="0 0 9 10"><path d="M0 0.8v8.4a.6.6 0 0 0 .9.5l7.4-4.2a.6.6 0 0 0 0-1L.9.3A.6.6 0 0 0 0 .8z" fill="currentColor"/></svg>';
-const PAUSE = '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1.2" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1.2" fill="currentColor"/></svg>';
+const PAUSE = '<svg viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2.2" fill="currentColor"/></svg>'; // 공부 끝내기(정지) 버튼
 const PLUS = '<svg viewBox="0 0 24 24" style="width:14px;height:14px"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>';
-const AV = '<svg viewBox="0 0 32 32"><circle cx="16" cy="13" r="5.5" fill="#fff"/><path d="M5.5 30c1.5-6 5.5-9 10.5-9s9 3 10.5 9z" fill="#fff"/></svg>';
+const AV0 = '<svg viewBox="0 0 32 32"><circle cx="16" cy="13" r="5.5" fill="#fff"/><path d="M5.5 30c1.5-6 5.5-9 10.5-9s9 3 10.5 9z" fill="#fff"/></svg>';
+let AV = AV0; // 프로필 사진이 있으면 사진으로
+const myPhoto = () => (D.me && D.me.photo) || '';
+function setAV() { const p = myPhoto(); AV = p ? `<img src="${p}" alt="" style="width:100%;height:100%;object-fit:cover;display:block">` : AV0; }
 const XI = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 const PEN = '<svg class="ed" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>';
 const CK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
@@ -127,39 +191,125 @@ function ringSvg(size, r, sw, pct, color, track) {
 }
 
 // ---------- 스터디룸 테마 (상점에서 적용) ----------
+// 책상 테마 (v0.1.26): 의자에 앉아 책상을 바라보는 시점, 같은 구도·그림체
+// dark: 어두운 그림(흰 글씨), bg: 방 배경색, acc: 포인트색, p0/p1: 플래너 카드·히어로 바탕, tx: 글씨, c: 테마별 색점 4개, h: 홈 히어로 그라데이션
+const DESK = [
+  { k: 'dok', n: '밤의 독서실', d: '스탠드 하나 켜진 조용한 칸막이 좌석', cat: 'desk', dark: 1, bg: '#1C2440', acc: '#F2B860', p0: '#232B45', p1: '#2C3553', tx: '#ECEAF2', c: ['#E8998A', '#8FAEE6', '#86C29C', '#E8BE6A'], h: ['#34406A', '#242E50', '#18203A'] },
+  { k: 'myroom', n: '노을 지는 내 방', d: '창밖 노을과 꼬마전구가 켜진 내 책상', cat: 'desk', bg: '#B8606A', rdark: 1, acc: '#D9737A', p0: '#FFF9F8', p1: '#FBE6E6', tx: '#4B3540', c: ['#E8838C', '#8C9BE0', '#7FBF9C', '#EDB25E'], h: ['#9A86CF', '#CC85A0', '#EBA088'] },
+  { k: 'white', n: '햇살 화이트 데스크', d: '하얀 커튼 사이로 들어오는 아침 햇살', cat: 'desk', bg: '#EFEEEC', acc: '#B8955A', p0: '#FFFFFF', p1: '#F4F3F0', tx: '#34322E', c: ['#E0958A', '#8FA9D6', '#8DBA9A', '#DDB76A'], h: ['#C5BEB2', '#A9A296', '#8E877C'] },
+  { k: 'black', n: '미드나잇 블랙 데스크', d: '도시 야경 앞, 모니터 라이트 하나', cat: 'desk', dark: 1, bg: '#18181C', acc: '#F0A55A', p0: '#1F1F24', p1: '#2A2A30', tx: '#EDEBE8', c: ['#E8907E', '#8AA6E0', '#7FC29A', '#E8B864'], h: ['#34343C', '#232328', '#141417'] },
+  { k: 'green', n: '빗소리 식물 책상', d: '비 오는 창가, 초록 식물과 따뜻한 차', cat: 'desk', bg: '#E3E6D6', acc: '#5E8A55', p0: '#FCFBF4', p1: '#EEF1E2', tx: '#33402F', c: ['#D9876E', '#7E9CC4', '#6FA866', '#D9AE52'], h: ['#7FA276', '#5B8452', '#40653A'] },
+  { k: 'magic', n: '별빛 마법학교', d: '초승달 뜬 탑, 빛나는 마법서와 깃펜', cat: 'dream', dark: 1, bg: '#241E38', acc: '#E6C36E', p0: '#2A2440', p1: '#352D50', tx: '#EEE8F6', c: ['#E8908C', '#9AA8F0', '#7FC9A8', '#E6C36E'], h: ['#55468A', '#372C62', '#221A40'] },
+  { k: 'space', n: '궤도 위 공부방', d: '창밖으로 지구가 보이는 우주정거장 책상', cat: 'dream', bg: '#0B0F1E', rdark: 1, acc: '#3E7BC4', p0: '#FDFDFC', p1: '#ECF2FA', tx: '#24324A', c: ['#E88E7C', '#4F8DD6', '#59B49A', '#E6B451'], h: ['#4A7CC0', '#2C5698', '#1B3A72'] },
+  { k: 'deep', n: '심해 유리돔', d: '해파리가 떠다니는 바닷속 유리돔', cat: 'dream', dark: 1, bg: '#0E2F3A', acc: '#E0B45A', p0: '#123844', p1: '#184452', tx: '#E6F2F2', c: ['#F0947E', '#7FB2E6', '#6FD0B4', '#E8C26A'], h: ['#23798A', '#155563', '#0B3541'] },
+  { k: 'sky', n: '구름섬 책상', d: '노을 구름 위에 떠 있는 작은 섬의 책상', cat: 'dream', bg: '#DFE6F1', acc: '#E08C66', p0: '#FFFCF8', p1: '#FDEDE4', tx: '#44364A', c: ['#E8907A', '#879FDE', '#7FC2A0', '#EDB65E'], h: ['#F0AE92', '#C997C0', '#8EA4D8'] }
+];
 const THEMES = [
   { k: 'lofi', n: '로파이 밤 공부방', d: '비 오는 밤, 헤드폰 낀 고양이', bg: '#16152A', light: false },
   { k: 'cherry', n: '벚꽃 봄 공부방', d: '벚꽃 날리는 봄날의 토끼', bg: '#F3E4E2', light: true },
   { k: 'forest', n: '숲속 오두막', d: '반딧불이 숲과 안경 쓴 곰', bg: '#3E2C22', light: false },
   { k: 'sea', n: '바닷가 공부방', d: '햇살 좋은 바다와 수달', bg: '#E4EFF1', light: true },
   { k: 'snow', n: '눈 오는 밤', d: '눈 덮인 마을과 펭귄', bg: '#1B2438', light: false },
-  { k: 'train', n: '공부 기차여행', d: '반짝이는 바다 옆을 달리는 공부열차', bg: '#F4EFE7', light: true, isNew: 1 },
-  { k: 'orb', n: '집중 오브', d: '공부할수록 커지는 빛, 군더더기 없는 집중', bg: '#EEE8DE', light: true, isNew: 1 }
+  ...ORBS.map(o => ({ k: o.k, n: o.n, d: o.d, bg: o.bg, light: !o.dark, isNew: o.k === 'orb' ? 0 : 1 })),
+  ...DESK.map(t => ({ k: t.k, n: t.n, d: t.d, bg: t.bg, light: !t.dark && !t.rdark, isNew: 1 }))
 ];
 const CATS = [
+  { k: 'focus', n: '집중 오브', d: '그림 없이 빛 하나, 공부한 만큼 자라요', tone: '#EEE8DE', ink: '#6B5E4E', ks: ORBK },
+  { k: 'desk', n: '데스크 컬렉션', d: '내 방 책상부터 마법학교·우주까지', tone: '#F1E6D6', ink: '#7A5A3A', ks: DESK.map(t => t.k) },
   { k: 'animal', n: '동물', d: '귀여운 친구들과 함께 공부해요', tone: '#F6E7D8', ink: '#8A5A3C', ks: ['lofi', 'cherry', 'forest', 'sea', 'snow'] },
-  { k: 'mood', n: '감성', d: '창밖 풍경이 흐르는 분위기 공부방', tone: '#E3EEF5', ink: '#3E7FA8', ks: ['train'] },
-  { k: 'focus', n: '집중', d: '장식은 덜고 공부에만 몰입해요', tone: '#EEE8DE', ink: '#6B5E4E', ks: ['orb'] }
 ];
-const thImg = k => `img/${k === 'lofi' ? 'v2' : k}_wide.jpg`;
+// ---------- 다이아 (상점 재화) ----------
+// 가격표는 여기 한 곳에서만 바꾸면 됨 (0 = 무료)
+const SHOP = {
+  start: 3000,      // 처음 받는 다이아 (테스트용)
+  testCharge: 1000, // (예전) 테스트 충전량 — 지금은 다이아 상점(packs) 사용
+  // 다이아 상점: n개 + 보너스 b개, 가격(원). 아직 결제 없음 → 누르면 바로 지급
+  packs: [ // 3,000원 = 테마 1개(최대 1,000개), 5,000원 = 테마 2개
+    { n: 300, b: 0, won: 1200 },
+    { n: 1000, b: 0, won: 3000, tag: '인기' },
+    { n: 1700, b: 300, won: 5000 },
+    { n: 3400, b: 1100, won: 10000 },
+    { n: 7000, b: 3000, won: 20000, tag: '최고 혜택' }
+  ],
+  price: {
+    lofi: 0, orb: 0,
+    aurora: 700, ink: 700, moon: 800, sunrise: 900, orbit: 1000, bubble: 800, glass: 800, ember: 900, galaxy: 1000,
+    cherry: 300, forest: 400, sea: 400, snow: 500,
+    dok: 600, white: 800, green: 800, myroom: 900, black: 900,
+    magic: 1000, sky: 1000, deep: 1000, space: 1000
+  }
+};
+const DIA = '<svg class="dia" viewBox="0 0 24 24"><path d="M7 4h10l4 5-9 11L3 9z" fill="#7FC8F2"/><path d="M3 9h18M9 4l3 5 3-5M12 9v11M7.5 9 12 20l4.5-11" fill="none" stroke="#3E8FC9" stroke-width="1.2" stroke-linejoin="round"/></svg>';
+if (typeof D.dia !== 'number') D.dia = SHOP.start;
+if (!Array.isArray(D.owned)) D.owned = [];
+_snap = snapOf(); // 시작할 때 값 (불러온 곳: window._src)
+D._boot = (D._boot || []).slice(-9).concat([{ t: Date.now(), v: APPV, src: window._src, dia: D.dia, th: D.roomTheme || 'lofi' }]); save();
+const priceOf = k => SHOP.price[k] || 0;
+const owns = k => !priceOf(k) || D.owned.includes(k) || k === (D.roomTheme || 'lofi');
+const diaFmt = n => n.toLocaleString('ko-KR');
+const thImg = k => `img/${k}_wide.jpg`;
+const roomImg = k => `img/${k}_tall.jpg`;
+// 공부할수록 자라는 방: 누적 공부시간(테마와 무관한 기록)으로 단계가 정해짐
+// 방 단계 (v0.1.31): 모든 테마(오브 제외) = 쉬는 중 + 공부 중 Lv.1/2/3. 단계는 누적 공부시간(테마와 무관한 기록)
+const ANIMAL = ['lofi', 'cherry', 'forest', 'sea', 'snow'], LVH = [0, 10, 40];
+const grows = k => !isOrb(k);
+function totalStudySec() { return allSessions().reduce((a, r) => a + Math.max(0, r.e - r.s), 0) / 1000; }
+// v0.2.4: 방 단계 = 오늘 하루 기준 (매일 Lv.1부터). 오늘 목표 공부시간의 40% → Lv.2, 80% → Lv.3. 목표 없으면 3시간 기준
+const LVP = [0, .4, .8];
+function lvGoalSec() { return (goalMin(todayKey()) || 180) * 60; }
+function realLv() { const p = studiedSec(todayKey()) / lvGoalSec(); return p >= LVP[2] ? 3 : p >= LVP[1] ? 2 : 1; }
+// 그림 이름: st = 'rest' | 1 | 2 | 3. 동물 쉬는 중 = 누워 쉬는 그림(_idle), 책상 Lv.2 = 원래 그림(_tall)
+function artName(k, st) {
+  if (ANIMAL.includes(k)) return st === 'rest' ? `${k}_idle` : `${k}_lv${st}`;
+  return st === 'rest' ? `${k}_rest` : st === 2 ? `${k}_tall` : `${k}_lv${st}`;
+}
+// 테스트용 미리보기 (D.lvPrev): 0 = 실제, -1 = 쉬는 중, 1~3 = 공부 중 그 단계
+function roomLv() { return D.lvPrev > 0 ? D.lvPrev : realLv(); }
+function myRoomName(k) {
+  if (!grows(k)) return `${k}_tall`;
+  const p = D.lvPrev || 0;
+  if (p === -1) return artName(k, 'rest');
+  if (p > 0) return artName(k, p);
+  return D.running ? artName(k, realLv()) : artName(k, 'rest');
+}
+function myRoomImg(k) { return `img/${myRoomName(k)}.jpg`; }
+function lvPick() { // 테스트용 미리보기: 쉬는 중 / 공부 중 Lv.1~3
+  return `<div class="rlvp"><small>미리보기</small>${[[0, '실제'], [-1, '쉬는 중'], [1, 'Lv.1'], [2, 'Lv.2'], [3, 'Lv.3']].map(([v, n]) => `<span class="tap${(D.lvPrev || 0) === v ? ' on' : ''}" data-lvp="${v}">${n}</span>`).join('')}</div>`;
+}
+function lvChip() {
+  if (!grows(curTheme().k)) return '';
+  const lv = realLv(), st = studiedSec(todayKey()), gs = lvGoalSec();
+  const nx = lv < 3 ? `Lv.${lv + 1}까지 ${kdur(Math.max(1, Math.ceil((gs * LVP[lv] - st) / 60)))}` : '오늘 다 자란 방';
+  return `<div class="rlv tap" data-act="lvinfo"><b>오늘 방 Lv.${lv}</b><span>${nx}</span><i style="width:${lv < 3 ? Math.min(100, (st / gs - LVP[lv - 1]) / (LVP[lv] - LVP[lv - 1]) * 100) : 100}%"></i></div>${lvPick()}`;
+}
 const curTheme = () => THEMES.find(t => t.k === D.roomTheme) || THEMES[0];
+// 플래너·다이어리 디자인: 오브 테마 = 항상 기본형, 다른 테마도 '기본'으로 바꿔 볼 수 있음 (D.plBasic)
+const plForced = () => isOrb(curTheme().k);
+const plKey = () => plForced() || D.plBasic ? 'basic' : curTheme().k;
+function plSwitch() {
+  if (plForced()) return '';
+  return `<div class="plsw tap" data-act="plbasic"><span class="${D.plBasic ? '' : 'on'}">테마</span><span class="${D.plBasic ? 'on' : ''}">기본</span></div>`;
+}
 
 // ---------- 라우팅 ----------
 const R = { tab: 'home', day: null, shopCat: null, dmode: 'plan', calY: new Date().getFullYear(), calM: new Date().getMonth() };
 const $ = s => document.querySelector(s);
 const screen = $('#screen');
-function go(tab) { R.tab = tab; R.day = null; R.shopCat = null; R.dmode = 'plan'; render(); }
+function go(tab) { if (tab === 'community' && typeof C !== 'undefined') { C.post = null; C.write = null; } R.tab = tab; R.day = null; R.shopCat = null; R.dmode = 'plan'; render(); }
 function openDay(k) { R.tab = 'planner'; R.day = k; R.dmode = 'plan'; const d = kdate(k); R.calY = d.getFullYear(); R.calM = d.getMonth(); render(); }
 function render() {
+  setAV();
   $('#tab').innerHTML = TABS.map(([k, n, p]) => `<div class="tb tap${R.tab === k ? ' on' : ''}" data-tab="${k}"><svg viewBox="0 0 24 24">${p}</svg>${n}</div>`).join('');
   const dark = R.tab === 'room', th = curTheme();
   native('setStatusBar', dark ? th.bg : '#F2F4F6', dark ? th.light : true);
   document.querySelector('meta[name=theme-color]').content = dark ? th.bg : '#F2F4F6';
   $('#app').classList.toggle('dk', dark);
   $('#app').className = $('#app').className.replace(/\brt-\w+/g, '').trim() + ' rt-' + th.k;
+  $('#app').classList.toggle('of', isOrb(th.k));
   if (R.tab === 'home') renderHome();
   else if (R.tab === 'planner') R.day ? renderDay() : renderCal();
   else if (R.tab === 'room') renderRoom();
+  else if (R.tab === 'community') renderCommunity();
   else renderSoon();
 }
 $('#tab').addEventListener('click', e => { const t = e.target.closest('[data-tab]'); if (t) go(t.dataset.tab); });
@@ -177,12 +327,13 @@ function renderHome() {
   const now = new Date(), tk = dkey(now);
   const total = studiedSec(tk), gm = goalMin(tk), pct = gm ? total / (gm * 60) : 0;
   const dd = selDday();
-  const yd = studiedSec(dkey(addDays(now, -1))), diffMin = Math.round((total - yd) / 60);
+  const yd = studiedSec(dkey(addDays(now, -1)), null, now - kdate(tk)), diffMin = Math.round((total - yd) / 60);
   const vow = D.vows[tk];
   const L = dayTodos(tk), doneN = L.filter(x => x.t.done).length;
   const tg = ctaTarget(tk);
   const freeRun = D.running && !D.running.tid && sub(D.running.sid);
-  const ctaHtml = `<div class="cta vowc tap" data-act="vow"><div class="ct"><span>오늘의 다짐</span>${vow && vow.text ? `${vow.emo ? esc(vow.emo) + ' ' : ''}${esc(vow.text)}` : '<em>오늘의 다짐을 적어보세요</em>'}</div><div class="pb2">${PEN}</div></div>`;
+  const vt = vow && vow.text ? (vow.emo && vow.text.endsWith(' ' + vow.emo) ? vow.text.slice(0, -(vow.emo.length + 1)) : vow.text) : ''; // 이모지는 앞에 한 번만
+  const ctaHtml = D.vowHome === false ? '' : `<div class="cta vowc tap" data-act="vow"><div class="ct"><span>오늘의 다짐</span>${vt ? `${vow.emo ? esc(vow.emo) + ' ' : ''}${esc(vt)}` : '<em>오늘의 다짐을 적어보세요</em>'}</div><div class="pb2">${PEN}</div></div>`;
   const leftMin = gm - total / 60;
   screen.innerHTML = `<div class="scroll home"><div class="wrap">
     <div class="head"><div class="d">홈<span>${now.getMonth() + 1}월 ${now.getDate()}일 ${WD[now.getDay()]}요일</span></div><div class="av tap" data-act="profile">${AV}</div></div>
@@ -193,7 +344,7 @@ function renderHome() {
         <div class="ring">${ringSvg(76, 31, 7, pct, '#A9C1F5', 'rgba(255,255,255,.1)')}<div class="rc num">${Math.min(100, Math.round(pct * 100))}<small>%</small></div></div>
       </div>
       ${ctaHtml}
-      <div class="foot"><div>연속 공부<b>${streak()}일째</b></div><div>이번 주<b class="num">${kdur(weekSec() / 60)}</b></div><div>어제보다<b>${diffMin >= 0 ? '+' : '-'}${kdur(Math.abs(diffMin))}${diffMin > 0 ? '<em>▲</em>' : diffMin < 0 ? '<em class="dn">▼</em>' : ''}</b></div></div>
+      <div class="foot"><div>연속 공부<b>${streak()}일째</b></div><div>이번 주<b class="num">${kdur(weekSec() / 60)}</b></div><div>어제 이 시간보다<b>${!total && !yd ? '-' : (diffMin >= 0 ? '+' : '-') + kdur(Math.abs(diffMin))}${diffMin > 0 ? '<em>▲</em>' : diffMin < 0 ? '<em class="dn">▼</em>' : ''}</b></div></div>
     </div>
     <div class="hc banner tap" data-act="room"><span class="live">${curTheme().n}</span><span class="go">스터디룸 이동하기<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div>
     <div class="sec"><b>오늘의 할 일<small class="num">${L.length ? `${doneN}/${L.length}` : ''}</small></b><span class="tap" data-act="today">플래너</span></div>
@@ -206,6 +357,9 @@ function renderHome() {
       return `<div class="srw chk${t.done ? ' done' : ''}"><div class="mid"><div class="tp"><span class="nm"><i class="dot" style="background:${s.c}"></i>${esc(s.name)}</span></div><div class="td">${esc(t.t)}</div></div><div class="cb tap" data-hck="${t.id}">${t.done ? CK : ''}</div></div>`;
     }).join('')}</div>
   </div></div>`;
+  const hr = screen.querySelector('.hero');
+  if (hr && isOrb(curTheme().k)) { const rg = hr.querySelector('.ring').getBoundingClientRect(), hb = hr.getBoundingClientRect();
+    hr.insertAdjacentHTML('afterbegin', `<div class="horb">${orbSvg(curTheme().k, hb.width, hb.height, orbG(), { mode: 'hero', cx: rg.left - hb.left + rg.width / 2, cy: rg.top - hb.top + rg.height / 2, r: rg.width * .62 })}</div>`); }
 }
 function tickHome() {
   const tk = todayKey(); const t = $('#heroT'); if (!t) return;
@@ -230,13 +384,14 @@ function renderCal() {
   let h = ''; for (let i = 0; i < lead; i++) h += '<div class="cd"></div>';
   for (let d = 1; d <= days; d++) {
     const k = dkey(new Date(y, m, d)), w = (lead + d - 1) % 7, L = dayItems(k);
-    const cls = ['cd', 'tap', w === 0 ? 'sun' : '', w === 6 ? 'sat' : '', k > tk ? 'fut' : '', k === tk ? 'today' : ''].join(' ');
+    const st = k <= tk ? studiedSec(k) / 3600 : 0, lv = st < 1 / 60 ? 0 : st < 1 ? 1 : st < 3 ? 2 : st < 5 ? 3 : 4; // 그날 공부시간 → 칸 색 농도
+    const cls = ['cd', 'tap', w === 0 ? 'sun' : '', w === 6 ? 'sat' : '', k > tk ? 'fut' : '', k === tk ? 'today' : '', lv ? 'lv' + lv : ''].join(' ');
     h += `<div class="${cls}" data-day="${k}"><b class="num">${d}</b>${L.slice(0, 4).map(t => `<span class="ctg${t.done ? ' ok' : ''}${k < tk ? ' past' : ''}"><i style="background:${t.c}"></i>${esc(t.text)}</span>`).join('')}${L.length > 4 ? `<div class="more">+${L.length - 4}</div>` : ''}</div>`;
   }
   screen.innerHTML = `<div class="scroll cal" style="overflow:hidden"><div class="wrap">
-    <div class="head"><span class="tt">플래너</span><div class="av tap" data-act="profile">${AV}</div></div>
+    <div class="head"><span class="tt">플래너</span>${plSwitch()}<div class="av tap" data-act="profile">${AV}</div></div>
     <div class="card plc">
-      <div class="band"><div class="mon">${TM[curTheme().k] && TM[curTheme().k].sign ? `<div class="sign"><b>${y}년 ${m + 1}월</b></div>` : `<div>${TM[curTheme().k] && TM[curTheme().k].kick ? `<small>${TM[curTheme().k].kick.replace('OCT', ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'][m])}</small>` : ''}<b>${y}년 ${m + 1}월</b></div>`}<div class="ar"><i class="tap" data-mon="-1"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></i><i class="tap" data-mon="1"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></i></div></div></div>
+      <div class="band"><div class="mon">${TM[plKey()] && TM[plKey()].sign ? `<div class="sign"><b>${y}년 ${m + 1}월</b></div>` : `<div>${TM[plKey()] && TM[plKey()].kick ? `<small>${TM[plKey()].kick.replace('OCT', ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'][m])}</small>` : ''}<b>${y}년 ${m + 1}월</b></div>`}<div class="ar"><i class="tap" data-mon="-1"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></i><i class="tap" data-mon="1"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></i></div></div></div>
       <div class="pbody"><div class="wk">${WD.map(w => `<span>${w}</span>`).join('')}</div>
       <div class="cgrid" style="grid-template-rows:repeat(${rows},1fr)">${h}</div></div>
     </div></div></div>`;
@@ -307,12 +462,6 @@ snow:{grain:1,c:['#F08A8A','#8DB4F0','#8FD0B4','#EFCB76'],kick:'SNOWY NIGHT · �
 };
 
 
-TM.train = {kick: 'STUDY EXPRESS · 바다 노선', c: [],
- v: {'--bbg':'linear-gradient(180deg,#FFFDF9,#F7F2EA)','--hbg':'#EAF2F6','--tx':'#2A3B4A','--mu':'#93A0AC','--ln':'#EEE8DE','--tg':'#EEF4F8','--tt':'#2F4A5E','--sun':'#D97E6A','--sat':'#3E7FA8','--kick':'#3E7FA8','--mtx':'#2A3B4A','--abg':'rgba(255,255,255,.82)','--ash':'0 2px 6px -2px rgba(42,59,74,.25)','--aic':'#2A3B4A','--tdbg':'#3E7FA8','--tdtx':'#fff','--tdsh':'0 0 0 3px rgba(91,155,196,.25)','--acc':'#3E7FA8','--hmu':'#5E6E7C','--wtx':'#2A3B4A','--gbg':'rgba(255,255,255,.9)','--gtx':'#2A3B4A','--gmu':'#93A0AC','--gnum':'#3E7FA8','--gsh':'0 6px 14px -8px rgba(42,59,74,.3)','--ddbg':'#E3EEF5','--ddtx':'#2F6E96','--ckb':'#CBD3DB','--ckbg':'#fff','--btx':'#fff','--bbtn':'#3E7FA8','--bsh':'0 6px 14px -6px rgba(62,127,168,.55)','--tln':'#ECE6DC','--tln2':'#F5F1EA','--tgbg':'#fff','--sh':'0 12px 26px -18px rgba(42,59,74,.35)'},
- band: (h) => { h = h || 88; return `<defs><linearGradient id="trb" x1="0" y1="0" x2="0" y2="1"><stop offset=".3" stop-color="#FFFDF9" stop-opacity="0"/><stop offset="1" stop-color="#FFFDF9" stop-opacity=".92"/></linearGradient></defs><image href="img/train_wide.jpg" x="0" y="0" width="${W}" height="${h}" preserveAspectRatio="xMidYMid slice"/><rect width="${W}" height="${h}" fill="url(#trb)"/>`; },
- body: (h) => { let s = '<g fill="none" stroke="#5B9BC4" stroke-width="1.2" opacity=".14">'; for (let k = 0; k < 3; k++) { let d = `M0 ${h - 34 + k * 9}`; for (let x = 0; x < W; x += 40) d += ` q10 -5 20 0 t20 0`; s += `<path d="${d}"/>`; } return s + '</g>'; },
- hero: (h) => `<defs><linearGradient id="trh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFDF9" stop-opacity=".45"/><stop offset=".6" stop-color="#FFFDF9" stop-opacity=".7"/><stop offset="1" stop-color="#FFFDF9" stop-opacity=".85"/></linearGradient></defs><image href="img/train_wide.jpg" x="0" y="0" width="${W}" height="${h}" preserveAspectRatio="xMidYMid slice"/><rect width="${W}" height="${h}" fill="url(#trh)"/>`,
- hpt: '14px'};
 TM.orb = {grain: 1, kick: 'DEEP FOCUS', c: [],
  v: {'--bbg':'#F4EFE7','--hbg':'#EEE8DE','--tx':'#1B1A19','--mu':'#8C8378','--ln':'rgba(27,26,25,.07)','--tg':'rgba(27,26,25,.05)','--tt':'#3E3A35','--sun':'#E07A5F','--sat':'#7C6FB8','--kick':'#8C8378','--mtx':'#1B1A19','--abg':'rgba(27,26,25,.06)','--aic':'#1B1A19','--tdbg':'radial-gradient(circle at 40% 38%,#FFE6B8,#F7B37A 45%,#EE8B78)','--tdtx':'#1B1A19','--tdsh':'0 0 12px rgba(238,139,120,.65)','--acc':'#E98A6E','--hmu':'#8C8378','--gbg':'rgba(255,255,255,.72)','--gtx':'#1B1A19','--gmu':'#8C8378','--gnum':'#1B1A19','--gsh':'inset 0 0 0 1px rgba(27,26,25,.06)','--ddbg':'#1B1A19','--ddtx':'#fff','--ckb':'rgba(27,26,25,.25)','--btx':'#fff','--bbtn':'#1B1A19','--bsh':'0 6px 14px -6px rgba(27,26,25,.45)','--tln':'rgba(27,26,25,.09)','--tln2':'rgba(27,26,25,.04)','--sh':'0 12px 26px -18px rgba(27,26,25,.35)','--grain':'.12'},
  band: (h) => { h = h || 88; return `<defs><radialGradient id="obA" cx=".42" cy=".4" r=".5"><stop offset="0" stop-color="#FFE6B8"/><stop offset=".45" stop-color="#F7B37A"/><stop offset=".8" stop-color="#EE8B78" stop-opacity=".6"/><stop offset="1" stop-color="#EE8B78" stop-opacity="0"/></radialGradient><filter id="obF" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="9"/></filter></defs><circle cx="${W - 70}" cy="${h * .45}" r="58" fill="none" stroke="rgba(27,26,25,.1)" stroke-dasharray="3 4"/><circle cx="${W - 70}" cy="${h * .45}" r="44" fill="url(#obA)" filter="url(#obF)"/><circle cx="${W - 58}" cy="${h * .55}" r="18" fill="#B9A6E8" opacity=".45" filter="url(#obF)"/>`; },
@@ -320,7 +469,33 @@ TM.orb = {grain: 1, kick: 'DEEP FOCUS', c: [],
  hero: (h) => `<defs><radialGradient id="obH" cx=".42" cy=".4" r=".5"><stop offset="0" stop-color="#FFE6B8"/><stop offset=".45" stop-color="#F7B37A"/><stop offset=".8" stop-color="#EE8B78" stop-opacity=".55"/><stop offset="1" stop-color="#EE8B78" stop-opacity="0"/></radialGradient><filter id="obG" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="12"/></filter></defs><circle cx="${W - 40}" cy="18" r="66" fill="url(#obH)" filter="url(#obG)" opacity=".85"/><circle cx="${W - 40}" cy="18" r="84" fill="none" stroke="rgba(27,26,25,.09)" stroke-dasharray="3 4"/>`,
  hpt: '14px'};
 
-const DV = {"lofi": {"--sgbg": "#2A283E", "--sgon": "#F0B470", "--sgtx": "#1D1C2A", "--sgoff": "rgba(236,229,244,.6)", "--pp": "#2C2A40", "--pl": "rgba(255,255,255,.075)", "--pm": "rgba(240,180,112,.35)", "--hole": "#F2F4F6", "--ink": "#ECE5F4", "--ink2": "rgba(236,229,244,.5)", "--hl": "#F0B470", "--chip": "rgba(255,255,255,.07)", "--chipon": "rgba(255,255,255,.16)", "--tape": "repeating-linear-gradient(45deg,rgba(240,180,112,.75) 0 5px,rgba(240,180,112,.45) 5px 10px)", "--tbbg": "#1F1E2D", "--tbtx": "rgba(236,229,244,.55)", "--tbon": "#F0B470"}, "cherry": {"--sgbg": "#FFE3EA", "--sgon": "#EC7A97", "--sgtx": "#fff", "--sgoff": "#C2899A", "--pp": "#FFFCFD", "--pl": "#F6DAE2", "--pm": "rgba(236,122,151,.45)", "--hole": "#F2F4F6", "--ink": "#4E3640", "--ink2": "#B98D9A", "--hl": "#E05F80", "--chip": "#FFF0F3", "--chipon": "#fff", "--tape": "repeating-linear-gradient(90deg,#F7B3C4 0 6px,#FBD3DD 6px 12px)", "--tbbg": "#fff", "--tbtx": "#C2899A", "--tbon": "#E05F80"}, "forest": {"--sgbg": "#634630", "--sgsh": "inset 0 -2px 0 #4A3322", "--sgon": "#F4E2BC", "--sgtx": "#4A3020", "--sgoff": "#E8D3AE", "--pp": "#FCF6EA", "--pl": "#E9DAB9", "--pm": "rgba(196,106,78,.45)", "--hole": "#F2F4F6", "--ink": "#4A3624", "--ink2": "#A48B6E", "--hl": "#B8662F", "--chip": "#F3E7CF", "--chipon": "#FFFBF2", "--tape": "repeating-linear-gradient(90deg,#8DB37A 0 6px,#A9C796 6px 12px)", "--tbbg": "#634630", "--tbtx": "rgba(246,230,200,.65)", "--tbon": "#FFD27A"}, "sea": {"--sgbg": "#DDF2FA", "--sgon": "#2F86C4", "--sgtx": "#fff", "--sgoff": "#4C7A98", "--pp": "#FDFEFF", "--pl": "#D8ECF5", "--pm": "rgba(240,149,126,.5)", "--hole": "#F2F4F6", "--ink": "#1F3D55", "--ink2": "#86A4B8", "--hl": "#1F6FAE", "--chip": "#EAF6FB", "--chipon": "#fff", "--tape": "repeating-linear-gradient(90deg,#7CC4EA 0 4px,#fff 4px 8px)", "--tbbg": "#fff", "--tbtx": "#86A4B8", "--tbon": "#1F6FAE"}, "snow": {"--sgbg": "#27304D", "--sgon": "#F7FAFF", "--sgtx": "#1F2A44", "--sgoff": "rgba(232,238,248,.6)", "--pp": "#262F4A", "--pl": "rgba(255,255,255,.075)", "--pm": "rgba(232,93,93,.45)", "--hole": "#F2F4F6", "--ink": "#E8EEF8", "--ink2": "rgba(232,238,248,.5)", "--hl": "#A9C8F0", "--chip": "rgba(255,255,255,.07)", "--chipon": "rgba(255,255,255,.18)", "--tape": "repeating-linear-gradient(45deg,#E85D5D 0 5px,#F7FAFF 5px 10px)", "--tbbg": "#1B2238", "--tbtx": "rgba(232,238,248,.55)", "--tbon": "#fff"}, "train": {"--sgbg": "#E3EEF5", "--sgon": "#3E7FA8", "--sgtx": "#fff", "--sgoff": "#5E7E96", "--pp": "#FFFDF9", "--pl": "#E9E2D6", "--pm": "rgba(62,127,168,.4)", "--hole": "#F2F4F6", "--ink": "#2A3B4A", "--ink2": "#93A0AC", "--hl": "#3E7FA8", "--chip": "#EEF4F8", "--chipon": "#fff", "--tape": "repeating-linear-gradient(90deg,#9FC6DE 0 6px,#fff 6px 12px)", "--tbbg": "#fff", "--tbtx": "#93A0AC", "--tbon": "#3E7FA8"}, "orb": {"--sgbg": "rgba(27,26,25,.06)", "--sgon": "#1B1A19", "--sgtx": "#F4EFE7", "--sgoff": "#8C8378", "--pp": "#FBF8F3", "--pl": "rgba(27,26,25,.08)", "--pm": "rgba(233,138,110,.45)", "--hole": "#F2F4F6", "--ink": "#1B1A19", "--ink2": "#8C8378", "--hl": "#E98A6E", "--chip": "rgba(27,26,25,.05)", "--chipon": "#fff", "--tape": "repeating-linear-gradient(90deg,#F7B37A 0 6px,#FFE6B8 6px 12px)", "--tbbg": "#1B1A19", "--tbtx": "rgba(244,239,231,.55)", "--tbon": "#F7B37A"}};
+const DV = {"lofi": {"--sgbg": "#2A283E", "--sgon": "#F0B470", "--sgtx": "#1D1C2A", "--sgoff": "rgba(236,229,244,.85)", "--pp": "#2C2A40", "--pl": "rgba(255,255,255,.075)", "--pm": "rgba(240,180,112,.35)", "--hole": "#F2F4F6", "--ink": "#ECE5F4", "--ink2": "rgba(236,229,244,.5)", "--hl": "#F0B470", "--chip": "rgba(255,255,255,.07)", "--chipon": "rgba(255,255,255,.16)", "--tape": "repeating-linear-gradient(45deg,rgba(240,180,112,.75) 0 5px,rgba(240,180,112,.45) 5px 10px)", "--tbbg": "#1F1E2D", "--tbtx": "rgba(236,229,244,.55)", "--tbon": "#F0B470"}, "cherry": {"--sgbg": "#FFE3EA", "--sgon": "#EC7A97", "--sgtx": "#fff", "--sgoff": "#A0606F", "--pp": "#FFFCFD", "--pl": "#F6DAE2", "--pm": "rgba(236,122,151,.45)", "--hole": "#F2F4F6", "--ink": "#4E3640", "--ink2": "#B98D9A", "--hl": "#E05F80", "--chip": "#FFF0F3", "--chipon": "#fff", "--tape": "repeating-linear-gradient(90deg,#F7B3C4 0 6px,#FBD3DD 6px 12px)", "--tbbg": "#fff", "--tbtx": "#C2899A", "--tbon": "#E05F80"}, "forest": {"--sgbg": "#634630", "--sgsh": "inset 0 -2px 0 #4A3322", "--sgon": "#F4E2BC", "--sgtx": "#4A3020", "--sgoff": "#E8D3AE", "--pp": "#FCF6EA", "--pl": "#E9DAB9", "--pm": "rgba(196,106,78,.45)", "--hole": "#F2F4F6", "--ink": "#4A3624", "--ink2": "#A48B6E", "--hl": "#B8662F", "--chip": "#F3E7CF", "--chipon": "#FFFBF2", "--tape": "repeating-linear-gradient(90deg,#8DB37A 0 6px,#A9C796 6px 12px)", "--tbbg": "#634630", "--tbtx": "rgba(246,230,200,.65)", "--tbon": "#FFD27A"}, "sea": {"--sgbg": "#DDF2FA", "--sgon": "#2F86C4", "--sgtx": "#fff", "--sgoff": "#3B6884", "--pp": "#FDFEFF", "--pl": "#D8ECF5", "--pm": "rgba(240,149,126,.5)", "--hole": "#F2F4F6", "--ink": "#1F3D55", "--ink2": "#86A4B8", "--hl": "#1F6FAE", "--chip": "#EAF6FB", "--chipon": "#fff", "--tape": "repeating-linear-gradient(90deg,#7CC4EA 0 4px,#fff 4px 8px)", "--tbbg": "#fff", "--tbtx": "#86A4B8", "--tbon": "#1F6FAE"}, "snow": {"--sgbg": "#27304D", "--sgon": "#F7FAFF", "--sgtx": "#1F2A44", "--sgoff": "rgba(232,238,248,.85)", "--pp": "#262F4A", "--pl": "rgba(255,255,255,.075)", "--pm": "rgba(232,93,93,.45)", "--hole": "#F2F4F6", "--ink": "#E8EEF8", "--ink2": "rgba(232,238,248,.5)", "--hl": "#A9C8F0", "--chip": "rgba(255,255,255,.07)", "--chipon": "rgba(255,255,255,.18)", "--tape": "repeating-linear-gradient(45deg,#E85D5D 0 5px,#F7FAFF 5px 10px)", "--tbbg": "#1B2238", "--tbtx": "rgba(232,238,248,.55)", "--tbon": "#fff"}, "orb": {"--sgbg": "rgba(27,26,25,.06)", "--sgon": "#1B1A19", "--sgtx": "#F4EFE7", "--sgoff": "#5E574F", "--pp": "#FBF8F3", "--pl": "rgba(27,26,25,.08)", "--pm": "rgba(233,138,110,.45)", "--hole": "#F2F4F6", "--ink": "#1B1A19", "--ink2": "#8C8378", "--hl": "#E98A6E", "--chip": "rgba(27,26,25,.05)", "--chipon": "#fff", "--tape": "repeating-linear-gradient(90deg,#F7B37A 0 6px,#FFE6B8 6px 12px)", "--tbbg": "#1B1A19", "--tbtx": "rgba(244,239,231,.55)", "--tbon": "#F7B37A"}};
+// 책상 테마 플래너 색: DESK 표에서 만듦 (달력 띠 = 책상 그림)
+const hexA = (h, a) => { const n = parseInt(h.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+const deskBand = (k, bg) => (h) => `<defs><linearGradient id="dkf${k}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${bg}" stop-opacity=".92"/><stop offset=".45" stop-color="${bg}" stop-opacity=".55"/><stop offset="1" stop-color="${bg}" stop-opacity="0"/></linearGradient></defs><image href="img/${k}_wide.jpg" x="0" y="0" width="${W}" height="${h}" preserveAspectRatio="xMidYMid slice"/><rect width="${W}" height="${h}" fill="url(#dkf${k})"/>`;
+DESK.forEach(t => {
+  const d = !!t.dark, tx = t.tx, a = t.acc;
+  TM[t.k] = { grain: d ? 1 : 0, c: t.c, kick: '',
+    v: { '--bbg': t.p0, '--hbg': t.p1, '--tx': tx, '--mu': hexA(tx, .5), '--ln': hexA(tx, .08), '--tg': d ? 'rgba(255,255,255,.07)' : '#fff', '--tt': hexA(tx, .88), '--tgsh': d ? 'none' : `0 0 0 1px ${hexA(tx, .08)}`,
+      '--sun': '#E07A6A', '--sat': d ? '#9EB3E6' : '#5F82C4', '--kick': a, '--mtx': tx, '--abg': d ? 'rgba(255,255,255,.08)' : '#fff', '--ash': d ? 'none' : `0 2px 6px -2px ${hexA(tx, .2)}`, '--aic': tx,
+      '--tdbg': a, '--tdtx': d ? t.p0 : '#fff', '--tdsh': `0 0 0 3px ${hexA(a, .2)}`, '--acc': a, '--hmu': hexA(tx, .5), '--gbg': d ? 'rgba(255,255,255,.07)' : '#fff', '--gtx': tx, '--gmu': hexA(tx, .5), '--gnum': a,
+      '--gsh': d ? 'inset 0 0 0 1px rgba(255,255,255,.06)' : `0 4px 12px -6px ${hexA(tx, .2)}`, '--ddbg': hexA(a, .16), '--ddtx': a, '--ckb': hexA(tx, .28), '--ckbg': d ? 'transparent' : '#fff', '--ckm': t.p0,
+      '--btx': d ? t.p0 : '#fff', '--bbtn': a, '--bsh': `0 6px 14px -6px ${hexA(a, .6)}`, '--tln': hexA(tx, .09), '--tln2': hexA(tx, .04), '--tgbg': d ? 'rgba(255,255,255,.07)' : '#fff', '--sh': `0 12px 26px -18px ${d ? 'rgba(0,0,0,.8)' : hexA(tx, .35)}`, '--grain': d ? '.12' : '0' },
+    band: deskBand(t.k, t.p1), body: () => '', hero: () => '', hpt: '14px' };
+  DV[t.k] = { '--sgbg': d ? t.p0 : hexA(tx, .06), '--sgon': a, '--sgtx': d ? t.p0 : '#fff', '--sgoff': hexA(tx, .78), '--pp': d ? t.p1 : '#FFFFFF', '--pl': hexA(tx, .08), '--pm': hexA(a, .4), '--hole': '#F2F4F6',
+    '--ink': tx, '--ink2': hexA(tx, .5), '--hl': a, '--chip': hexA(tx, .06), '--chipon': d ? 'rgba(255,255,255,.16)' : '#fff', '--tape': `repeating-linear-gradient(45deg,${hexA(a, .75)} 0 5px,${hexA(a, .45)} 5px 10px)`, '--tbbg': d ? t.p0 : '#fff', '--tbtx': hexA(tx, .55), '--tbon': a };
+});
+// 기본형 플래너·다이어리: 하얀 카드, 군더더기 없이 (오브 테마 + '기본' 보기)
+TM.basic = { grain: 0, c: [], kick: 'MONTHLY · OCT',
+  v: { '--bbg': '#FFFFFF', '--hbg': '#FFFFFF', '--tx': '#191F28', '--mu': '#8B95A1', '--ln': '#F2F4F6', '--tg': '#F4F5F7', '--tt': '#4E5968', '--tgsh': 'none',
+    '--sun': '#F04452', '--sat': '#3182F6', '--kick': '#B0B8C1', '--mtx': '#191F28', '--abg': '#F2F4F6', '--ash': 'none', '--aic': '#4E5968',
+    '--tdbg': '#1F2A44', '--lvbg': '#3182F6', '--tdtx': '#fff', '--tdsh': 'none', '--acc': '#1F2A44', '--hmu': '#8B95A1', '--wtx': '#191F28', '--gbg': '#F7F8FA', '--gtx': '#191F28', '--gmu': '#8B95A1', '--gnum': '#1F2A44', '--gsh': 'none',
+    '--ddbg': '#fff', '--ddtx': '#1F2A44', '--ddsh': '0 0 0 1px #E5E8EB', '--ckb': '#D1D6DB', '--ckbg': '#fff', '--ckm': '#fff',
+    '--btx': '#fff', '--bbtn': '#1F2A44', '--bsh': 'none', '--tln': '#EEF0F3', '--tln2': '#F6F7F9', '--tgbg': '#fff',
+    '--sh': '0 1px 2px rgba(20,28,48,.03),0 6px 18px rgba(20,28,48,.04)', '--grain': '0' },
+  band: () => '', body: () => '', hero: () => '', hpt: '14px' };
+DV.basic = { '--sgbg': '#E5E8EB', '--sgon': '#FFFFFF', '--sgtx': '#191F28', '--sgoff': '#6B7684', '--pp': '#FFFFFF', '--pl': '#EEF0F3', '--pm': 'rgba(240,68,82,.22)', '--hole': '#F2F4F6',
+  '--ink': '#191F28', '--ink2': '#8B95A1', '--hl': '#3182F6', '--chip': '#F2F4F6', '--chipon': '#fff', '--tape': 'repeating-linear-gradient(45deg,#C9D3E0 0 5px,#E3E8EF 5px 10px)', '--tbbg': '#1F2A44', '--tbtx': 'rgba(255,255,255,.55)', '--tbon': '#fff' };
 const SV = (w, h, b) => `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${b}</svg>`;
 const DSTK={
 lofi:{img:'v2',cap:'비 오는 밤 공부방',s:[
@@ -346,7 +521,7 @@ snow:{img:'snow',cap:'눈 오는 밤',s:[
 };
 const STICKERS = Object.values(DSTK).flatMap(o => o.s.map(x => x[0]));
 const TAPES = [...new Set(Object.values(DV).map(v => v['--tape']))];
-function plVars(el) { const th = TM[curTheme().k] || TM.lofi; for (const k in th.v) el.style.setProperty(k, th.v[k]); const dv = DV[curTheme().k] || DV.lofi; for (const k in dv) el.style.setProperty(k, dv[k]); el.classList.toggle('plgrain', !!th.grain); return th; }
+function plVars(el) { const th = TM[plKey()] || TM.lofi; for (const k in th.v) el.style.setProperty(k, th.v[k]); const dv = DV[plKey()] || DV.lofi; for (const k in dv) el.style.setProperty(k, dv[k]); el.classList.toggle('plgrain', !!th.grain); return th; }
 const plSvg = (w, h, inner, cls = '') => `<svg class="${cls}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${inner}</svg>`;
 function plDeco(el, fn, cls) { if (!el) return; const r = el.getBoundingClientRect(); W = Math.round(r.width) || 336; const h = Math.round(r.height) || 88; el.insertAdjacentHTML('afterbegin', plSvg(W, h, fn(h), cls || 'pbg')); }
 
@@ -364,10 +539,10 @@ function renderDay() {
   const vow = D.vows[k], gm = goalMin(k);
   screen.innerHTML = `<div class="scroll day" style="overflow:hidden"><div class="wrap">
     <div class="dh"><svg class="tap" data-act="back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><b>${dt.getMonth() + 1}월 ${dt.getDate()}일 ${WD[dt.getDay()]}요일</b><span class="tap" data-act="dday">${dd ? esc(dd.name) + ' ' + ddayText(dd.date, k) : 'D-day 설정'}</span></div>
-    <div class="card phero" style="--hpt:${(TM[curTheme().k] || {}).hpt || '14px'}"><div class="week">${[0, 1, 2, 3, 4, 5, 6].map(i => { const x = addDays(sun, i), xk = dkey(x); return `<div class="tap${xk === k ? ' on' : ''}" data-day="${xk}">${WD[i]}<b class="num">${x.getDate()}</b><i style="${(D.plans[xk] || []).length || xk === k ? '' : 'visibility:hidden'}"></i></div>`; }).join('')}</div>
+    <div class="card phero" style="--hpt:${(TM[plKey()] || {}).hpt || '14px'}"><div class="week">${[0, 1, 2, 3, 4, 5, 6].map(i => { const x = addDays(sun, i), xk = dkey(x); return `<div class="tap${xk === k ? ' on' : ''}" data-day="${xk}">${WD[i]}<b class="num">${x.getDate()}</b><i style="${(D.plans[xk] || []).length || xk === k ? '' : 'visibility:hidden'}"></i></div>`; }).join('')}</div>
     <div class="goal">
       <div class="q tap" data-act="vow"><small>오늘의 다짐</small><p class="${vow && vow.text ? '' : 'ph'}">${vow && vow.text ? esc(vow.text) : '한 줄 다짐을 적어보세요'}</p></div>
-      <div class="tm"><small>공부시간</small><b class="num" id="dayT">${hm(studiedSec(k))}<span> / ${gm ? Math.round(gm / 6) / 10 + 'h' : '-'}</span></b></div>
+      <div class="tm"><small>공부시간</small><b class="num" id="dayT">${hm(studiedSec(k))}<span>${gm ? ' / ' + Math.round(gm / 6) / 10 + 'h' : ''}</span></b></div>
     </div></div>
     ${segHtml()}
     <div class="card dmain">
@@ -388,7 +563,7 @@ function renderDay() {
 // =========================================================
 //  플래너 — 다이어리 (날짜별 저장)
 // =========================================================
-const segHtml = () => `<div class="pseg"><div class="tap${R.dmode === 'diary' ? '' : ' on'}" data-dmode="plan"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h9"/></svg>플래너</div><div class="tap${R.dmode === 'diary' ? ' on' : ''}" data-dmode="diary"><svg viewBox="0 0 24 24"><path d="M6 3.5h10.5a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6zM6 3.5v17M9.5 8h5.5M9.5 11.5h5.5"/></svg>다이어리</div></div>`;
+const segHtml = () => `<div class="psegrow"><div class="pseg"><div class="tap${R.dmode === 'diary' ? '' : ' on'}" data-dmode="plan"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h9"/></svg>플래너</div><div class="tap${R.dmode === 'diary' ? ' on' : ''}" data-dmode="diary"><svg viewBox="0 0 24 24"><path d="M6 3.5h10.5a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6zM6 3.5v17M9.5 8h5.5M9.5 11.5h5.5"/></svg>다이어리</div></div>${plSwitch()}</div>`;
 const DW = ['☀️', '☁️', '🌧️'], DM = ['🙂', '😐', '😢'];
 const PENS = [['기본', ''], ['검정', '#2B2B2B'], ['파랑', '#2F6FB8'], ['빨강', '#D9534F'], ['초록', '#3E8E5E'], ['보라', '#7A5BC7']];
 const PAPERS = [['line', '줄노트'], ['grid', '모눈'], ['dot', '도트'], ['plain', '무지']];
@@ -400,7 +575,7 @@ const DTOOLS = [['sticker', '스티커', '<path d="M5 4h10l4 4v12H5z"/><path d="
 let dTool = 'sticker';
 function diaryOf(k, make) { D.diary = D.diary || {}; if (!D.diary[k] && make) D.diary[k] = { text: '', w: null, m: null, pen: '', paper: 'line', items: [] }; return D.diary[k]; }
 function cleanDiary(k) { const d = D.diary && D.diary[k]; if (d && !d.text && d.w == null && d.m == null && !d.pen && d.paper === 'line' && !d.items.length) delete D.diary[k]; }
-function saveDiary(k) { cleanDiary(k); try { localStorage.setItem(KEY, JSON.stringify(D)); return true; } catch (e) { return false; } }
+function saveDiary(k) { cleanDiary(k); D._ts = Date.now(); const js = JSON.stringify(D); try { if (window.Android && Android.backup) Android.backup(js); } catch (e) { } try { localStorage.setItem(KEY, js); return true; } catch (e) { return false; } }
 function dItemHtml(it, i) {
   const st = `left:${(it.x * 100).toFixed(2)}%;top:${(it.y * 100).toFixed(2)}%;transform:translate(-50%,-50%) rotate(${it.r}deg)`;
   if (it.t === 's') return `<div class="dit dstk" data-i="${i}" style="${st}">${STICKERS[it.i] || ''}</div>`;
@@ -474,18 +649,31 @@ function diaryTool(k, tool) {
   }
 }
 function drawTimetable(k) {
-  const base = kdate(k).getTime() + 6 * 3600e3; // 6시부터 19시간(6~0시)
-  const cells = new Array(19 * 6).fill(null);
+  const base = kdate(k).getTime(); // 0시부터 24시간
+  const cells = new Array(24 * 6).fill(null);
   for (const { s, t } of dayTodos(k)) {
     if (t.kind !== 'time') continue;
-    let a = toMin(t.st) - 360, b = toMin(t.en) - 360; if (a < 0) a += 1440; if (b <= 0) b += 1440; if (b < a) b += 1440;
-    for (let m = a; m < b && m < 1140; m += 10) if (m >= 0) cells[Math.floor(m / 10)] = { c: s.c, o: .35 };
+    const a = toMin(t.st), b = a + durMin(t); // 자정을 넘는 부분은 다음 날 칸
+    for (let m = a; m < b && m < 1440; m += 10) cells[Math.floor(m / 10)] = { c: s.c, o: .35 };
   }
+  for (const { s, t } of dayTodos(dkey(addDays(kdate(k), -1)))) {
+    if (t.kind !== 'time') continue;
+    const b = toMin(t.st) + durMin(t) - 1440;
+    for (let m = 0; m < b; m += 10) cells[Math.floor(m / 10)] = { c: s.c, o: .35 };
+  }
+  const done = new Array(cells.length).fill(0), dc = []; // 칸마다 공부한 비율 (짧은 공부도 칸 일부를 채움)
   for (const r of allSessions()) {
-    const s = sub(r.sid); if (!s) continue;
-    for (let i = 0; i < cells.length; i++) { const cs = base + i * 600e3, ce = cs + 600e3; const ov = Math.min(ce, r.e) - Math.max(cs, r.s); if (ov >= 300e3) cells[i] = { c: s.c, o: .9 }; }
+    const s = sub(r.sid) || (r.sid ? null : { c: '#B5BEC9' }); if (!s) continue; // 할 일 없이 한 자유 공부 = 회색
+    for (let i = 0; i < cells.length; i++) { const cs = base + i * 600e3, ce = cs + 600e3; const ov = Math.min(ce, r.e) - Math.max(cs, r.s); if (ov > 0) { done[i] += ov / 600e3; dc[i] = s.c; } }
   }
-  let h = ''; for (let r = 0; r < 19; r++) { let c = ''; for (let j = 0; j < 6; j++) { const x = cells[r * 6 + j]; c += `<i style="${x ? `background:${x.c};opacity:${x.o}` : ''}"></i>`; } h += `<div class="r"><em class="num">${(6 + r) % 24}</em>${c}</div>`; }
+  const rgba = (hx, a) => { const n = parseInt(hx.slice(1), 16); return `rgba(${n >> 16},${n >> 8 & 255},${n & 255},${a})`; };
+  const cell = i => {
+    const x = cells[i], f = Math.min(1, done[i]);
+    if (f >= .5) return `background:${rgba(dc[i], .9)}`;
+    if (f > 0) { const p = Math.max(15, Math.round(f * 100)); return `background:linear-gradient(90deg,${rgba(dc[i], .9)} ${p}%,${x ? rgba(x.c, .35) : 'transparent'} ${p}%)`; }
+    return x ? `background:${rgba(x.c, .35)}` : '';
+  };
+  let h = ''; for (let r = 0; r < 24; r++) { let c = ''; for (let j = 0; j < 6; j++) c += `<i style="${cell(r * 6 + j)}"></i>`; h += `<div class="r"><em class="num">${r}</em>${c}</div>`; }
   const tg = $('#tg'); if (tg) tg.innerHTML = h;
 }
 
@@ -494,28 +682,52 @@ function drawTimetable(k) {
 // =========================================================
 let roomPick = null; // 'sid|tid'
 function roomOptions() {
-  const T = dayTodos(todayKey()).filter(x => x.t.kind === 'time' && !x.t.done).map(x => ({ key: x.s.id + '|' + x.t.id, label: x.t.t, s: x.s }));
-  return T.length ? T : D.subjects.map(s => ({ key: s.id + '|', label: s.name, s }));
+  // 오늘 플래너의 끝나지 않은 할 일만 (없으면 아무것도 안 뜸 → 타이머는 자유 공부로)
+  return dayTodos(todayKey()).filter(x => !x.t.done).map(x => ({ key: x.s.id + '|' + x.t.id, label: x.t.t, s: x.s }));
 }
 function renderRoom() {
   const opts = roomOptions();
   const runF = D.running && D.running.tid && findTodo(D.running.tid);
-  const runLabel = D.running ? (runF ? runF.t.t : (sub(D.running.sid) || {}).name) : '';
-  if (!roomPick || !opts.find(o => o.key === roomPick)) { const lt = opts.find(o => o.key.endsWith('|' + D.lastTid)); roomPick = (lt || opts[0] || {}).key || null; }
+  const runLabel = D.running ? runLabelOf(D.running) : '';
+  if (roomPick !== 'free' && (!roomPick || !opts.find(o => o.key === roomPick))) { const lt = opts.find(o => o.key.endsWith('|' + D.lastTid)); roomPick = (lt || opts[0] || {}).key || null; }
   const po = opts.find(o => o.key === roomPick);
-  screen.innerHTML = `<div class="scroll room" style="overflow:hidden"><div class="art"></div>
-    <div class="head"><span class="tt" style="color:#fff">스터디룸</span><div class="av tap" data-act="profile">${AV}</div></div>
+  const oc = screen.querySelector('.room .chipsd'), keepX = oc ? oc.scrollLeft : 0; // 할 일 칩 가로 스크롤 위치 유지
+  const rk = curTheme().k;
+  screen.innerHTML = `<div class="scroll room${D.running ? ' run' : ''}" style="overflow:hidden"><div class="art"${isOrb(rk) ? '' : ` style="background-image:url(${myRoomImg(rk)})"`}></div>${lvChip()}
+    <div class="head"><span class="tt" style="color:#fff">스터디룸</span><div class="rvt">${[['me', '내 방'], ['group', '같이']].map(([k, n]) => `<span class="tap${(D.roomView || 'group') === k ? ' on' : ''}" data-rv="${k}">${n}</span>`).join('')}</div><div class="av tap" data-act="profile">${AV}</div></div>
     <div class="timer">
-      ${D.running ? '' : `<div class="chipsd">${opts.map(o => `<span class="tap${o.key === roomPick ? ' on' : ''}" data-pick="${o.key}" style="--c:${o.s.c}"><i></i>${esc(o.label)}</span>`).join('') || '<span class="tap" data-act="newsub">+ 테마 추가</span>'}</div>`}
-      <div class="rowx"><div class="tx"><div class="sub" id="rmSub">${D.running ? esc(runLabel) + ' · 오늘 ' + hms(studiedSec(todayKey())) : po ? esc(po.label) + ' · 오늘 ' + hms(studiedSec(todayKey())) : '테마를 먼저 추가해 주세요'}</div>
-        <div class="t num" id="rmT">${D.running ? hms((Date.now() - D.running.start) / 1000) : '0:00:00'}</div></div>
+      ${D.running || !opts.length ? '' : `<div class="chipsd">${opts.map(o => `<span class="tap${o.key === roomPick ? ' on' : ''}" data-pick="${o.key}" style="--c:${o.s.c}"><i></i>${esc(o.label)}</span>`).join('')}</div>`}
+      <div class="rowx"><div class="tx"><div class="sub" id="rmSub">${D.running ? esc(runLabel) + ' · 오늘 ' + hms(studiedSec(todayKey())) : (po ? esc(po.label) : '자유 공부') + ' · 오늘 ' + hms(studiedSec(todayKey()))}</div>
+        <div class="t num" id="rmT">${D.running ? hms((Date.now() - D.running.start) / 1000) : '0:00:00'}</div>
+        <div class="dual"><div><small>오늘 총 공부</small><b class="num" id="rmTot">${hms(studiedSec(todayKey()))}</b></div><div><small id="rmNowL">${D.running ? '지금 · ' + esc(runLabel) : '지금'}</small><b class="num" id="rmNow">${D.running ? hms((Date.now() - D.running.start) / 1000) : '0:00:00'}</b></div></div></div>
         <div class="pp tap" data-act="roomtoggle">${D.running ? PAUSE : '<svg viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>'}</div></div>
+      ${lockLine()}
     </div></div>`;
+  const nc = screen.querySelector('.room .chipsd');
+  if (nc) { nc.scrollLeft = keepX; const on = nc.querySelector('.on'); if (on) { const l = on.offsetLeft - nc.offsetLeft, r = l + on.offsetWidth; if (l < nc.scrollLeft) nc.scrollLeft = l - 8; else if (r > nc.scrollLeft + nc.clientWidth) nc.scrollLeft = r - nc.clientWidth + 8; } }
+  drawOrbRoom();
+  if (window.roomTogether) roomTogether();
+}
+// 오브: 오늘 목표(없으면 3시간) 대비 공부한 만큼 자람
+function orbG() { const tk = todayKey(), gm = goalMin(tk) || 180; return Math.min(1, studiedSec(tk) / (gm * 60)); }
+function doneToday() { return dayTodos(todayKey()).filter(x => x.t.done).length; }
+let _orbAt = 0;
+function drawOrbRoom() {
+  const k = curTheme().k, art = screen.querySelector('.room .art'); if (!art || !isOrb(k)) return;
+  const w = art.clientWidth, h = art.clientHeight; if (!w || !h) return;
+  const tm = screen.querySelector('.room .timer'), top = 64, bot = tm ? tm.offsetTop - 12 : h * .62;
+  const rmax = Math.max(60, Math.min(w * .38, (bot - top) / 2 - 44)), cy = (top + bot) / 2 - 4;
+  art.innerHTML = orbSvg(k, w, h, orbG(), { done: doneToday(), cy, rmax, kickY: Math.max(84, cy - rmax * 1.06 - 18), capY: cy + rmax * 1.06 + 26 });
+  _orbAt = Date.now();
+  orbAnim();
 }
 function tickRoom() {
   if (!D.running) return;
+  if (Date.now() - _orbAt > 30000) drawOrbRoom();
   const t = $('#rmT'); if (t) t.textContent = hms((Date.now() - D.running.start) / 1000);
-  const u = $('#rmSub'); if (u) { const f = D.running.tid && findTodo(D.running.tid); u.textContent = `${f ? f.t.t : (sub(D.running.sid) || {}).name} · 오늘 ${hms(studiedSec(todayKey()))}`; }
+  const tot = $('#rmTot'); if (tot) tot.textContent = hms(studiedSec(todayKey()));
+  const nw = $('#rmNow'); if (nw) nw.textContent = hms((Date.now() - D.running.start) / 1000);
+  const u = $('#rmSub'); if (u) { const f = D.running.tid && findTodo(D.running.tid); u.textContent = `${f ? f.t.t : runLabelOf(D.running)} · 오늘 ${hms(studiedSec(todayKey()))}`; }
 }
 
 // =========================================================
@@ -528,26 +740,55 @@ function renderShop() {
   if (cat) {
     const list = cat.ks.map(k => THEMES.find(t => t.k === k));
     screen.innerHTML = `<div class="scroll soon shop"><div class="wrap">
-      <div class="head shh" style="padding:0 4px"><button class="bk tap" data-act="shopback">${BK}</button><span class="tt">${cat.n} 테마</span><div class="av tap" data-act="profile">${AV}</div></div>
+      <div class="head shh" style="padding:0 4px"><button class="bk tap" data-act="shopback">${BK}</button><span class="tt">${cat.n} 테마</span>${diaChip()}<div class="av tap" data-act="profile">${AV}</div></div>
       <div class="cathero" style="--tone:${cat.tone};--ink:${cat.ink}"><b>${cat.n}</b><span>${cat.d}</span><em>${list.length}개 테마</em></div>
-      ${list.map(t => `<div class="thc${t.k === cur ? ' on' : ''}"><div class="thimg" style="background-image:url(${thImg(t.k)})">${t.isNew ? '<u class="new">NEW</u>' : ''}</div>
-        <div class="thb"><div><b>${t.n}</b><span>${t.d}</span><i class="price">무료</i></div>${t.k === cur ? '<em>적용 중</em>' : `<button class="tap" data-theme="${t.k}">적용하기</button>`}</div></div>`).join('')}
+      <div class="thgrid">${list.map(t => `<div class="thc${t.k === cur ? ' on' : ''}"><div class="thimg" style="background-image:url(${roomImg(t.k)})${isOrb(t.k) ? ';background-position:center top' : ''}">${t.isNew ? '<u class="new">NEW</u>' : ''}</div>
+        <div class="thb"><div><b>${t.n}</b>${owns(t.k) ? `<i class="price">${priceOf(t.k) ? '보유 중' : '무료'}</i>` : `<i class="price dp">${DIA}${diaFmt(priceOf(t.k))}</i>`}</div>${t.k === cur ? '<em>적용 중</em>' : owns(t.k) ? `<button class="tap" data-theme="${t.k}">적용하기</button>` : `<button class="tap buy" data-buy="${t.k}">구매하기</button>`}</div></div>`).join('')}</div>
     </div></div>`;
     return;
   }
   const ct = curTheme();
   screen.innerHTML = `<div class="scroll soon shop"><div class="wrap">
-    <div class="head" style="padding:0 4px"><span class="tt">상점</span><div class="av tap" data-act="profile">${AV}</div></div>
-    <div class="nowth"><div class="nimg" style="background-image:url(${thImg(ct.k)})"></div><div><span>지금 적용 중</span><b>${ct.n}</b></div></div>
+    <div class="head shh" style="padding:0 4px"><span class="tt">상점</span>${diaChip()}<div class="av tap" data-act="profile">${AV}</div></div>
+    <div class="nowth"><div class="nimg" style="background-image:url(${isOrb(ct.k) ? roomImg(ct.k) : thImg(ct.k)})${isOrb(ct.k) ? ';background-position:center 40%' : ''}"></div><div><span>지금 적용 중</span><b>${ct.n}</b></div></div>
     <div class="sec"><b>테마 카테고리</b><span>원하는 분위기를 골라보세요</span></div>
     ${CATS.map(c => {
       const ts = c.ks.map(k => THEMES.find(t => t.k === k));
       const has = c.ks.includes(ct.k), nw = ts.some(t => t.isNew);
       return `<div class="catc tap" data-cat="${c.k}" style="--tone:${c.tone};--ink:${c.ink}">
-        <div class="ccov n${Math.min(ts.length, 5)}">${ts.map(t => `<i style="background-image:url(${thImg(t.k)})"></i>`).join('')}</div>
+        <div class="ccov n1">${[ts[0]].map(t => `<i style="background-image:url(${isOrb(t.k) ? roomImg(t.k) : thImg(t.k)})${isOrb(t.k) ? ';background-position:center 40%' : ''}"></i>`).join('')}</div>
         <div class="cb"><div><b>${c.n}${nw ? '<u class="new">NEW</u>' : ''}</b><span>${c.d}</span></div><div class="cr"><em>${ts.length}개${has ? ' · 적용 중' : ''}</em><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></div></div></div>`;
     }).join('')}
   </div></div>`;
+}
+function diaChip() { return `<span class="diac tap" data-act="diacharge">${DIA}<b class="num">${diaFmt(D.dia)}</b><u>+</u></span>`; }
+function buyTheme(k) { // 지금은 결제 없이 누르면 바로 구매 (다이아만 차감)
+  const p = priceOf(k), t = THEMES.find(x => x.k === k); if (!t || owns(k)) return;
+  if (D.dia < p) { toast(`다이아가 ${diaFmt(p - D.dia)}개 부족해요 · 위의 다이아를 눌러 충전(테스트)`); return; }
+  askConfirm(`${esc(t.n)} 구매하시겠습니까?`, `다이아 ${diaFmt(p)}개를 사용해요`, () => {
+    if (owns(k) || D.dia < p) return;
+    D.dia -= p; D.owned.push(k); save('구매 버튼'); renderKeep(); toast(`${t.n} 구매 완료 · 다이아 ${diaFmt(p)}개 사용`);
+  });
+}
+// 다시 그려도 보던 위치(스크롤) 그대로
+function renderKeep() { const sc = (screen.querySelector('.scroll') || {}).scrollTop || 0; render(); const n = screen.querySelector('.scroll'); if (n) n.scrollTop = sc; }
+// 다이아 상점 (결제 시스템 전: 누르면 바로 지급)
+function sheetDiaShop() {
+  const body = () => `<div class="dsbal">${DIA}<span>보유 다이아</span><b class="num">${diaFmt(D.dia)}</b></div>
+    <div class="dslist">${SHOP.packs.map((pk, i) => `<div class="dsp tap" data-pack="${i}">
+      <div class="dsi">${DIA}</div>
+      <div class="dsn"><b class="num">${diaFmt(pk.n + pk.b)}개${pk.tag ? `<u>${pk.tag}</u>` : ''}</b>${pk.b ? `<span>${diaFmt(pk.n)} + 보너스 ${diaFmt(pk.b)}</span>` : '<span>기본</span>'}</div>
+      <div class="dsw num">${pk.won.toLocaleString('ko-KR')}원</div></div>`).join('')}</div>
+    <p class="dsnote">지금은 테스트 기간이라 실제 결제 없이 바로 지급돼요</p>`;
+  openSheet(`${title('다이아 충전')}<div id="dsb">${body()}</div>`, w => {
+    w.querySelector('#dsb').onclick = e => {
+      const el = e.target.closest('[data-pack]'); if (!el) return;
+      const pk = SHOP.packs[+el.dataset.pack], add = pk.n + pk.b;
+      D.dia += add; save(`다이아 상점 ${diaFmt(add)}개 구매`);
+      w.querySelector('#dsb').innerHTML = body(); renderKeep();
+      toast(`다이아 ${diaFmt(add)}개를 받았어요`);
+    };
+  });
 }
 function renderSoon() {
   const shop = R.tab === 'shop';
@@ -563,19 +804,30 @@ function renderSoon() {
 //  화면 클릭 처리
 // =========================================================
 function toggleTodo(tid) { const f = findTodo(tid); if (!f) return; f.t.done = !f.t.done; save(); }
+// 앱으로 돌아온 직후(사진 고르기 등)나 시트가 닫힌 직후의 엉뚱한 탭으로 테마가 바뀌지 않게 잠깐 막음
+let tapGuard = 0;
+const guardTaps = ms => { tapGuard = Math.max(tapGuard, Date.now() + ms); };
+document.addEventListener('visibilitychange', () => { if (!document.hidden) guardTaps(800); });
+window.addEventListener('focus', () => guardTaps(800));
 screen.addEventListener('click', e => {
+  if (Date.now() < tapGuard && e.target.closest('[data-theme],[data-cat],[data-buy],[data-act="diacharge"]')) return;
+  const by = e.target.closest('[data-buy]');
+  if (by) { buyTheme(by.dataset.buy); return; }
+  const lp = e.target.closest('[data-lvp]');
+  if (lp) { D.lvPrev = +lp.dataset.lvp || 0; save(); render(); if (D.lvPrev) toast(`${D.lvPrev < 0 ? '쉬는 중' : '공부 중 Lv.' + D.lvPrev} 미리보기 · 실제를 누르면 돌아가요`); return; }
   const dm = e.target.closest('[data-dmode]');
   if (dm) { if (R.dmode !== dm.dataset.dmode) { R.dmode = dm.dataset.dmode; render(); } return; }
   const cb = e.target.closest('[data-cat]');
   if (cb) { R.shopCat = cb.dataset.cat; render(); screen.querySelector('.scroll') && (screen.querySelector('.scroll').scrollTop = 0); return; }
   const tb = e.target.closest('[data-theme]');
-  if (tb) { D.roomTheme = tb.dataset.theme; save(); render(); toast(curTheme().n + ' 테마를 적용했어요'); return; }
-  const el = e.target.closest('[data-act],[data-day],[data-mon],[data-play],[data-ck],[data-hck],[data-edit],[data-addtodo],[data-pick],[data-cta]');
+  if (tb) { if (!owns(tb.dataset.theme)) return; D.roomTheme = tb.dataset.theme; save('테마 적용 버튼'); renderKeep(); toast(curTheme().n + ' 테마를 적용했어요'); return; }
+  const el = e.target.closest('[data-act],[data-day],[data-mon],[data-play],[data-ck],[data-hck],[data-edit],[data-addtodo],[data-pick],[data-cta],[data-launch]');
   if (!el) return;
   const ds = el.dataset;
   if (ds.act) {
     const a = ds.act;
     if (a === 'room') go('room');
+    else if (a === 'plbasic') { D.plBasic = !D.plBasic; save(); render(); toast(D.plBasic ? '플래너·다이어리를 기본 디자인으로 봐요' : '플래너·다이어리에 테마를 적용했어요'); }
     else if (a === 'profile') sheetProfile();
     else if (a === 'dday') sheetDday();
     else if (a === 'subjects') sheetSubjects();
@@ -583,12 +835,15 @@ screen.addEventListener('click', e => {
     else if (a === 'today') openDay(todayKey());
     else if (a === 'back') { R.day = null; R.dmode = 'plan'; render(); }
     else if (a === 'shopback') { R.shopCat = null; render(); }
+    else if (a === 'diacharge') sheetDiaShop();
     else if (a === 'vow') sheetVow();
+    else if (a === 'lock') sheetLock();
     else if (a === 'addplan') sheetTodo(null);
+    else if (a === 'lvinfo') toast(`오늘 목표 ${kdur(lvGoalSec() / 60)}${goalMin(todayKey()) ? '' : '(목표 없음 → 기본)'}의 40%면 Lv.2, 80%면 Lv.3 · 매일 Lv.1부터 다시 자라요`);
     else if (a === 'roomtoggle') {
       if (D.running) stopTimer();
-      else if (roomPick) { const [sid, tid] = roomPick.split('|'); startTimer(sid, tid || null); }
-      else return sheetSubjectEdit(null);
+      else if (roomPick && roomPick !== 'free') { const [sid, tid] = roomPick.split('|'); startTimer(sid, tid || null); }
+      else startTimer(null, null); // 할 일 없이 자유 공부
       renderRoom();
     }
   } else if (ds.cta) {
@@ -602,7 +857,8 @@ screen.addEventListener('click', e => {
   else if (ds.hck) { toggleTodo(ds.hck); renderHome(); }
   else if (ds.edit) sheetTodo(ds.edit);
   else if (ds.addtodo !== undefined) inlineAdd(el, +ds.addtodo);
-  else if (ds.pick) { roomPick = ds.pick; renderRoom(); }
+  else if (ds.pick) { roomPick = roomPick === ds.pick ? 'free' : ds.pick; renderRoom(); } // 고른 할 일을 다시 누르면 선택 해제 → 자유 공부
+  else if (ds.launch) native('launchApp', ds.launch);
 });
 function inlineAdd(el, pi) { // 과목 아래에서 바로 적는 체크 할 일
   if (el.querySelector('input')) return;
@@ -630,7 +886,7 @@ function openSheet(html, onMount) {
   return w;
 }
 function closeSheet(instant) {
-  const w = sheetStack.pop(); if (!w) return false;
+  const w = sheetStack.pop(); if (!w) return false; guardTaps(400);
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   if (instant) w.remove(); else { w.classList.remove('open'); setTimeout(() => w.remove(), 260); }
   return true;
@@ -642,7 +898,7 @@ const title = t => `<div class="tl"><b>${t}</b><span class="tap" data-close>${XI
 function sheetTodo(tid, preSid, draft) {
   const k = R.day || todayKey(), P = plansOf(k);
   const f = tid ? findTodo(tid) : null, edit = f ? f.t : null;
-  let sel = edit ? f.s.id : (preSid || (draft && draft.sel) || (D.subjects[0] || {}).id || null);
+  let sel = edit ? f.s.id : (preSid || (draft && draft.sel) || (subs()[0] || {}).id || null);
   let kind = edit ? edit.kind : (draft && draft.kind) || 'time';
   let text = edit ? edit.t : (draft && draft.text) || '';
   const T = dayTodos(k).filter(x => x.t.kind === 'time' && (!edit || x.t.id !== edit.id));
@@ -666,8 +922,8 @@ function sheetTodo(tid, preSid, draft) {
   const chips = () => {
     w.querySelector('#pedit').textContent = editing ? '완료' : '편집';
     w.querySelector('#pch').innerHTML = editing
-      ? (D.subjects.map(s => `<div class="c tap cdel" data-s="${s.id}" style="--c:${s.c};--l:${s.l}"><i></i>${esc(s.name)}<b>×</b></div>`).join('') || '<div class="dur" style="margin:0">테마가 없어요</div>')
-      : D.subjects.map(s => `<div class="c tap${s.id === sel ? ' on' : ''}" data-s="${s.id}" style="--c:${s.c};--l:${s.l}"><i></i>${esc(s.name)}</div>`).join('') + '<div class="c new tap" data-s="__new">+ 새 테마</div>';
+      ? (subs().map(s => `<div class="c tap cdel" data-s="${s.id}" style="--c:${s.c};--l:${s.l}"><i></i>${esc(s.name)}<b>×</b></div>`).join('') || '<div class="dur" style="margin:0">테마가 없어요</div>')
+      : subs().map(s => `<div class="c tap${s.id === sel ? ' on' : ''}" data-s="${s.id}" style="--c:${s.c};--l:${s.l}"><i></i>${esc(s.name)}</div>`).join('') + '<div class="c new tap" data-s="__new">+ 새 테마</div>';
   };
   chips();
   w.querySelector('#pedit').onclick = () => { editing = !editing; chips(); };
@@ -675,12 +931,10 @@ function sheetTodo(tid, preSid, draft) {
     const c = e.target.closest('[data-s]'); if (!c) return;
     if (editing) {
       const id = c.dataset.s, sb = sub(id); if (!sb) return;
-      askConfirm(`'${esc(sb.name)}' 테마를 삭제하시겠습니까?`, '이 테마의 할 일도 함께 지워져요', () => {
-        if (D.running && D.running.sid === id) stopTimer(true);
-        D.subjects = D.subjects.filter(x => x.id !== id);
-        for (const k in D.plans) D.plans[k] = D.plans[k].filter(p => p.sid !== id);
-        if (sel === id) sel = (D.subjects[0] || {}).id || null;
-        save(); chips(); upd(); render(); toast('테마를 삭제했어요');
+      askConfirm(`'${esc(sb.name)}' 테마를 삭제하시겠습니까?`, '오늘부터의 할 일만 지워지고, 지난 기록은 그대로 남아요', () => {
+        removeSub(id);
+        if (sel === id) sel = (subs()[0] || {}).id || null;
+        chips(); upd(); render(); toast('테마를 삭제했어요');
       });
       return;
     }
@@ -787,7 +1041,7 @@ function sheetVow() {
 // ----- 과목 관리 (홈 > 편집) -----
 function sheetSubjects() {
   const w = openSheet(`${title('테마 관리')}<div class="ss">플래너에서 쓸 테마와 색을 정해주세요</div>
-    ${D.subjects.map(s => `<div class="srow tap" data-s="${s.id}" style="--c:${s.c}"><i></i><b>${esc(s.name)}</b>${PEN}</div>`).join('')}
+    ${subs().map(s => `<div class="srow tap" data-s="${s.id}" style="--c:${s.c}"><i></i><b>${esc(s.name)}</b>${PEN}</div>`).join('')}
     <div class="dadd tap" id="snew">+ 새 테마</div>
     <div class="btn tap" data-close>완료</div>`);
   w.querySelectorAll('[data-s]').forEach(r => r.onclick = () => sheetSubjectEdit(r.dataset.s, null, true));
@@ -795,7 +1049,7 @@ function sheetSubjects() {
 }
 function sheetSubjectEdit(id, after, back) {
   const s = id ? sub(id) : null;
-  const usedC = new Set(D.subjects.map(x => x.c));
+  const usedC = new Set(subs().map(x => x.c));
   let ci = s ? Math.max(0, PALETTE.findIndex(p => p[0] === s.c)) : Math.max(0, PALETTE.findIndex(p => !usedC.has(p[0])));
   let goal = s ? s.goal : 60;
   const w = openSheet(`${title(s ? '테마 수정' : '새 테마')}<div style="height:12px"></div>
@@ -814,11 +1068,8 @@ function sheetSubjectEdit(id, after, back) {
   };
   const del = w.querySelector('#sdel');
   if (del) del.onclick = () => {
-    askConfirm(`'${esc(s.name)}' 테마를 삭제하시겠습니까?`, '이 테마의 할 일도 함께 지워져요', () => {
-      if (D.running && D.running.sid === s.id) stopTimer(true);
-      D.subjects = D.subjects.filter(x => x.id !== s.id);
-      for (const k in D.plans) D.plans[k] = D.plans[k].filter(p => p.sid !== s.id);
-      save(); closeSheet(true); if (back) sheetSubjects(); render(); toast('테마를 삭제했어요');
+    askConfirm(`'${esc(s.name)}' 테마를 삭제하시겠습니까?`, '오늘부터의 할 일만 지워지고, 지난 기록은 그대로 남아요', () => {
+      removeSub(s.id); closeSheet(true); if (back) sheetSubjects(); render(); toast('테마를 삭제했어요');
     });
   };
 }
@@ -829,16 +1080,100 @@ function sheetProfile() {
   const w = openSheet(`${title('내 정보')}<div class="ss">기록은 이 기기 안에만 저장돼요</div>
     <div class="srow"><b>지금까지 공부한 시간</b><span class="num">${kdur(total / 60)}</span></div>
     <div class="srow"><b>연속 공부</b><span>${streak()}일</span></div>
-    <div class="srow tap" id="psub"><b>테마 관리</b><span>${D.subjects.length}개</span>${PEN}</div>
-    <div class="srow"><b>앱 버전</b><span>0.1.14</span></div>
+    <div class="srow tap" id="pphoto"><b>프로필 사진</b><span class="pph">${myPhoto() ? `<img src="${myPhoto()}" alt="">` : '없음'}</span>${PEN}</div>
+    <div class="srow tap" id="pnick"><b>닉네임</b><span>${esc((D.me && D.me.name) || '정하지 않음')}</span>${PEN}</div>
+    <div class="srow tap" id="psub"><b>테마 관리</b><span>${subs().length}개</span>${PEN}</div>
+    ${window.Android && window.Android.lockInfo ? `<div class="srow tap" id="plock"><b>앱 잠금 · 허용 앱</b><span>${lockState().text}</span>${PEN}</div>` : ''}
+    <div class="srow tap" id="verRow"><b>앱 버전</b><span>${APPV}</span></div>
     <div style="height:10px"></div>
     <div class="btns"><div class="btn red tap" id="reset" style="flex:1">기록 초기화</div><div class="btn tap" data-close>닫기</div></div>`);
   w.querySelector('#psub').onclick = () => sheetSubjects();
+  w.querySelector('#pnick').onclick = () => sheetNick();
+  w.querySelector('#pphoto').onclick = () => sheetPhoto();
+  const pl = w.querySelector('#plock'); if (pl) pl.onclick = () => sheetLock();
+  w.querySelector('#verRow').onclick = () => sheetLog();
   const r = w.querySelector('#reset');
   r.onclick = () => askConfirm('모든 기록을 삭제하시겠습니까?', '삭제한 기록은 되돌릴 수 없어요', () => { localStorage.removeItem(KEY); D = defaults(); save(); closeSheet(); go('home'); toast('모든 기록을 지웠어요'); });
 }
 
+function pickPhoto() { // 갤러리에서 고르고 가운데를 정사각형으로 잘라 256px로 줄여 이 기기에 저장
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+  inp.onchange = () => { const f = inp.files && inp.files[0]; if (!f) return; const fr = new FileReader();
+    fr.onload = () => { const img = new Image(); img.onload = () => { const m = Math.min(img.width, img.height), S = Math.min(256, m), cv = document.createElement('canvas'); cv.width = cv.height = S;
+      cv.getContext('2d').drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, S, S);
+      if (!D.me) D.me = { id: 'u_' + uid(), name: '' }; D.me.photo = cv.toDataURL('image/jpeg', .82); save(); closeSheet(); render(); toast('프로필 사진을 바꿨어요'); }; img.src = fr.result; };
+    fr.readAsDataURL(f); };
+  inp.click();
+}
+function sheetPhoto() {
+  if (!myPhoto()) return pickPhoto();
+  const w = openSheet(`${title('프로필 사진')}<div class="pbig"><img src="${myPhoto()}" alt=""></div><div class="btns"><div class="btn red tap" id="phdel" style="flex:1">사진 삭제</div><div class="btn tap" id="phnew" style="flex:1">새 사진 고르기</div></div>`);
+  w.querySelector('#phnew').onclick = () => pickPhoto();
+  w.querySelector('#phdel').onclick = () => askConfirm('프로필 사진을 삭제하시겠습니까?', '기본 아이콘으로 돌아가요', () => { delete D.me.photo; save(); closeSheet(); render(); toast('프로필 사진을 지웠어요'); });
+}
+
+// ----- 앱 잠금 (안드로이드 앱에서만) -----
+// 공부 중에는 허용한 앱만 쓸 수 있고, 그 밖의 앱(홈 화면 포함)을 열면 "공부 중" 화면이 덮어요.
+// 권한이 없거나 잠금을 끄면: 앱을 나가는 순간 공부가 멈춰요.
+let APPS = null, lockSheetRefresh = null;
+const LOCKI = '<svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>';
+function lockInfo() { try { return JSON.parse(window.Android.lockInfo()); } catch (e) { return null; } }
+function lockState() {
+  const L = lockInfo(); if (!L) return { L: null, text: '' };
+  const ready = L.usage && L.overlay;
+  return { L, ready, text: !L.on ? '꺼짐' : ready ? `켜짐 · 허용 앱 ${L.allowed.length}개` : '권한 필요' };
+}
+function loadApps(cb) {
+  if (APPS) return cb(APPS);
+  window.onApps = a => { APPS = a; cb(a); };
+  native('listApps');
+}
+function lockLine() {
+  if (!window.Android || !window.Android.lockInfo) return '';
+  const st = lockState(); if (!st.L) return '';
+  let apps = '';
+  if (D.running && st.L.on && st.ready && st.L.allowed.length) {
+    if (!APPS) loadApps(() => { if (R.tab === 'room') renderRoom(); });
+    else apps = `<div class="lkapps">${APPS.filter(a => st.L.allowed.includes(a.p)).map(a => `<span class="tap" data-launch="${esc(a.p)}"><img src="${a.i}" alt="">${esc(a.n)}</span>`).join('')}</div>`;
+  }
+  const msg = !st.L.on ? '앱 잠금 꺼짐 · 앱을 나가면 공부가 멈춰요' : st.ready ? `앱 잠금 · 허용 앱 ${st.L.allowed.length}개` : '앱 잠금 권한을 허용해 주세요';
+  return `${apps}<div class="lkln tap" data-act="lock">${LOCKI}<span>${msg}</span><b>›</b></div>`;
+}
+function sheetLock() {
+  let L = lockInfo(); if (!L) return;
+  const sel = new Set(L.allowed);
+  const body = () => {
+    L = lockInfo();
+    const perm = (ok, name, desc, id) => `<div class="lkp"><div><b>${name}</b><small>${desc}</small></div>${ok ? '<span class="ok">허용됨</span>' : `<span class="go tap" id="${id}">허용하기</span>`}</div>`;
+    return `${title('앱 잠금')}<div class="ss">공부하는 동안 허용한 앱만 쓸 수 있어요. 다른 앱이나 홈 화면으로 가면 '공부 중' 화면이 덮어요.</div>
+    <div class="srow tap" id="lkon"><b>앱 잠금 사용</b><div class="sw${L.on ? ' on' : ''}"></div></div>
+    ${L.on ? `${perm(L.usage, '사용 정보 접근', '지금 어떤 앱이 열렸는지 알기 위해 필요해요', 'lku')}${perm(L.overlay, '다른 앱 위에 표시', "'공부 중' 화면을 띄우기 위해 필요해요", 'lko')}` : '<div class="lknote">잠금을 끄면, 공부 중에 앱을 나가는 순간 공부가 멈춰요.</div>'}
+    ${L.on ? `<div class="lb" style="margin-top:14px">허용 앱 <span style="font-weight:500;color:#8B95A1">${sel.size}개</span></div><div class="lklist" id="lkl">${APPS ? APPS.map(a => `<div class="lka tap${sel.has(a.p) ? ' on' : ''}" data-p="${esc(a.p)}"><img src="${a.i}" alt=""><b>${esc(a.n)}</b><div class="ck${sel.has(a.p) ? ' on' : ''}">${sel.has(a.p) ? CK : ''}</div></div>`).join('') : '<div class="lknote">앱 목록을 불러오는 중…</div>'}</div>
+    <div class="lknote">전화, 키보드는 항상 쓸 수 있어요.</div>` : ''}
+    <div style="height:12px"></div><div class="btn tap" data-close>완료</div>`;
+  };
+  const w = openSheet(`<div id="lkb">${body()}</div>`);
+  const draw = () => { const b = w.querySelector('#lkb'); if (!b) return; const sc = (b.querySelector('#lkl') || {}).scrollTop || 0; b.innerHTML = body(); const l = b.querySelector('#lkl'); if (l) l.scrollTop = sc; b.querySelectorAll('[data-close]').forEach(x => x.onclick = () => closeSheet()); };
+  lockSheetRefresh = () => { if (document.body.contains(w)) draw(); else lockSheetRefresh = null; };
+  w.querySelector('#lkb').addEventListener('click', e => {
+    const t = e.target.closest('#lkon,#lku,#lko,[data-p]'); if (!t) return;
+    if (t.id === 'lkon') { native('setLock', !L.on); draw(); }
+    else if (t.id === 'lku') native('openUsageSettings');
+    else if (t.id === 'lko') native('openOverlaySettings');
+    else { const p = t.dataset.p; sel.has(p) ? sel.delete(p) : sel.add(p); native('setAllowed', JSON.stringify([...sel])); draw(); }
+    if (R.tab === 'room') renderRoom();
+  });
+  loadApps(() => draw());
+}
+
 // ---------- 토스트 ----------
+function sheetLog() { // 다이아·테마가 언제, 무엇 때문에 바뀌었는지 (테스트용)
+  const f = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`; };
+  const nm = k => (THEMES.find(t => t.k === k) || { n: k }).n;
+  const bl = (D._boot || []).slice().reverse().map(b => `<li><small>${f(b.t)} · v${b.v} 시작</small>불러온 곳 ${b.src || '-'} · 다이아 ${diaFmt(b.dia)} · ${nm(b.th)}</li>`).join('');
+  const cl = (D._log || []).slice().reverse().map(c => `<li><small>${f(c.t)} · v${c.v} · ${esc(c.why || '알 수 없음')}</small>${c.dia[0] !== c.dia[1] ? `다이아 ${diaFmt(c.dia[0])} → ${diaFmt(c.dia[1])} ` : ''}${c.th[0] !== c.th[1] ? `테마 ${nm(c.th[0])} → ${nm(c.th[1])} ` : ''}${c.own ? '구매 목록 바뀜' : ''}</li>`).join('');
+  openSheet(`${title('변경 기록 (테스트용)')}<div class="lglist"><p>다이아·테마 변경</p><ul>${cl || '<li>아직 없어요</li>'}</ul><p>앱 시작</p><ul>${bl}</ul></div><div class="btns"><div class="btn tap" data-close style="flex:1">닫기</div></div>`);
+}
 let tt;
 function askConfirm(msg, sub, onYes) {
   const o = document.createElement('div'); o.className = 'cfm';
@@ -852,9 +1187,11 @@ function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('o
 // ---------- 뒤로가기 (안드로이드 버튼) ----------
 window.appBack = function () {
   if (closeSheet()) return true;
+  if (window.closeFriendRoom && window.closeFriendRoom()) return true;
   if (R.tab === 'planner' && R.day && R.dmode === 'diary') { R.dmode = 'plan'; render(); return true; }
   if (R.tab === 'planner' && R.day) { R.day = null; render(); return true; }
   if (R.tab === 'shop' && R.shopCat) { R.shopCat = null; render(); return true; }
+  if (R.tab === 'community' && window.commBack && window.commBack()) return true;
   if (R.tab !== 'home') { go('home'); return true; }
   return false;
 };
@@ -872,8 +1209,11 @@ setInterval(() => {
   else if (R.tab === 'room') tickRoom();
   else if (R.tab === 'planner' && R.day && Math.floor(Date.now() / 1000) % 15 === 0) { const t = $('#dayT'); if (t) t.firstChild.textContent = hm(studiedSec(R.day)); drawTimetable(R.day); }
 }, 1000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { syncNative(); render(); } });
+window.onNativeStop = () => { syncNative(); render(); };
+window.onNativeResume = () => { syncNative(); render(); if (lockSheetRefresh) lockSheetRefresh(); if (window.Android && window.Android.takeBounced && window.Android.takeBounced() && D.running) toast('공부 중에는 허용한 앱만 쓸 수 있어요'); };
 
+syncNative();
 if (D.running) native('keepScreenOn', true);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 render();
