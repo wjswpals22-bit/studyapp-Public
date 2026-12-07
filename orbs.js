@@ -230,6 +230,7 @@ ${a} .timer .sub,${a} .dual small{color:${o.sub}}
 ${a} .pp{background:${o.btn};color:${o.btx}}
 ${a} .chipsd span{background:${d ? 'rgba(255,255,255,.08)' : 'rgba(0,0,0,.05)'};color:${o.sub}}
 ${a} .chipsd span.on{background:${o.btn};color:${o.btx};box-shadow:none}
+${a} .tms{background:${d ? 'rgba(255,255,255,.08)' : 'rgba(0,0,0,.05)'}}${a} .tms span{color:${o.sub}}${a} .tms span.on{background:${o.btn};color:${o.btx}}${a} .pmc{color:${o.sub}}
 ${a} .lkln{border-top-color:${d ? 'rgba(255,255,255,.12)' : 'rgba(0,0,0,.1)'}}
 ${a} .lkapps span{background:${d ? 'rgba(255,255,255,.08)' : 'rgba(0,0,0,.05)'}}
 ${a} .room .av{background:${d ? 'rgba(255,255,255,.16)' : 'rgba(0,0,0,.12)'}}

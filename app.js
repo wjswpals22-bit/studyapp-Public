@@ -28,7 +28,7 @@ try {
 if (!D) { D = defaults(); window._src = '처음 시작'; }
 if (D.roomTheme === 'train') D.roomTheme = 'lofi'; // 기차 테마 삭제 (v0.1.24) → 기록은 그대로, 테마만 로파이로
 // 다이아·구매·적용 테마가 바뀔 때마다 기록 (원인 추적용, 내 정보의 앱 버전 줄을 누르면 보임)
-const APPV = '0.2.4';
+const APPV = '0.2.5';
 let _snap = null;
 const snapOf = () => ({ dia: D.dia, th: D.roomTheme || 'lofi', own: (D.owned || []).join(',') });
 function logChange(why) {
@@ -118,13 +118,63 @@ function startTimer(sid, tid) {
   tid = tid || null;
   if (D.running && D.running.sid === sid && D.running.tid === tid) return;
   if (D.running) stopTimer(true);
-  D.running = { sid, tid, start: Date.now() }; D.lastSid = sid; D.lastTid = tid; save(); native('keepScreenOn', true);
+  D.running = { sid, tid, start: Date.now() }; D.lastSid = sid; D.lastTid = tid;
+  if (isPomo()) { // 뽀모도로: 집중 시간이 끝나면 자동으로 멈추고 휴식
+    if (D.pomoD !== todayKey()) { D.pomoN = 0; D.pomoD = todayKey(); }
+    D.pbrk = null; D.running.pomo = { end: D.running.start + pcfg().f * 60000, i: (D.pomoN || 0) + 1 };
+  }
+  save(); native('keepScreenOn', true);
   native('studyStart', runLabelOf(D.running));
+}
+// ---------- 뽀모도로 (집중 → 휴식 반복, 휴식 시간은 공부시간에 안 들어감) ----------
+const isPomo = () => D.tmode === 'pomo';
+const pcfg = () => Object.assign({ f: 25, b: 5, l: 15, n: 4, auto: true }, D.pomoCfg || {});
+const mmss = sec => { sec = Math.max(0, Math.ceil(sec)); return `${pad(Math.floor(sec / 60))}:${pad(sec % 60)}`; };
+function pomoTick() { // 집중/휴식이 끝났는지 시각 기준으로 확인 (앱이 잠시 멈춰 있었어도 정확히 맞춤)
+  const c = pcfg(), now = Date.now();
+  if (D.running && D.running.pomo && now >= D.running.pomo.end) {
+    const r = D.running, i = r.pomo.i, long = i >= c.n;
+    stopTimer(true, r.pomo.end);
+    D.pomoN = long ? 0 : i;
+    D.pbrk = { end: r.pomo.end + (long ? c.l : c.b) * 60000, long, i, sid: r.sid, tid: r.tid };
+    save(); pomoAlert(); toast(long ? `집중 ${i}번 완료! 긴 휴식 ${c.l}분` : `집중 끝! 휴식 ${c.b}분`);
+    return true;
+  }
+  if (D.pbrk && now >= D.pbrk.end) {
+    const b = D.pbrk; D.pbrk = null;
+    if (c.auto && !document.hidden && now - b.end < 5000) { startTimer(b.sid, b.tid); toast('휴식 끝! 다음 집중을 시작했어요'); } // 화면을 보고 있을 때만 자동 시작
+    else { save(); toast('휴식 끝! ▶를 눌러 집중을 시작하세요'); }
+    pomoAlert(); return true;
+  }
+  return false;
+}
+let _actx = null;
+function pomoAlert() { // 짧은 진동 + 알림음
+  try { navigator.vibrate && navigator.vibrate([180, 90, 180]); } catch (e) { }
+  try {
+    _actx = _actx || new (window.AudioContext || window.webkitAudioContext)();
+    [0, .22].forEach((d, k) => { const o = _actx.createOscillator(), g = _actx.createGain(), t = _actx.currentTime + d; o.frequency.value = k ? 1046 : 784; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.25, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + .35); o.connect(g).connect(_actx.destination); o.start(t); o.stop(t + .4); });
+  } catch (e) { }
+}
+function sheetPomo() { // 뽀모도로 시간 설정
+  const c = pcfg();
+  const RW = [['f', '집중 시간', 5, 90, 5, '분'], ['b', '짧은 휴식', 1, 30, 1, '분'], ['l', '긴 휴식', 5, 60, 5, '분'], ['n', '긴 휴식 간격', 2, 8, 1, '세트마다']];
+  const w = openSheet(`${title('뽀모도로 설정')}<div class="ss">집중 시간만 공부시간으로 기록돼요</div>
+    ${RW.map(([k, n, , , , u]) => `<div class="pmr"><b>${n}</b><span class="tap" data-pm="${k}|-1">−</span><em class="num" id="pm_${k}"></em><span class="tap" data-pm="${k}|1">+</span></div>`).join('')}
+    <div class="pmh" id="pmh"></div>
+    <div class="tg">휴식이 끝나면 바로 다음 집중 시작<div class="sw tap${c.auto ? ' on' : ''}" id="pmsw"></div></div>
+    <div class="btn tap" id="pmok">저장</div>`);
+  const hint = () => w.querySelector('#pmh').textContent = `집중 ${c.f}분 → 휴식 ${c.b}분을 ${c.n}번 하면 긴 휴식 ${c.l}분`;
+  const show = k => { const r = RW.find(x => x[0] === k); w.querySelector('#pm_' + k).textContent = c[k] + (r[5] === '분' ? '분' : '번'); hint(); };
+  RW.forEach(r => show(r[0]));
+  w.querySelectorAll('[data-pm]').forEach(b => b.onclick = () => { const [k, d] = b.dataset.pm.split('|'), r = RW.find(x => x[0] === k); c[k] = Math.max(r[2], Math.min(r[3], c[k] + d * r[4])); show(k); });
+  const sw = w.querySelector('#pmsw'); sw.onclick = () => sw.classList.toggle('on');
+  w.querySelector('#pmok').onclick = () => { c.auto = sw.classList.contains('on'); D.pomoCfg = c; save(); closeSheet(); render(); toast('뽀모도로 설정을 저장했어요'); };
 }
 function runLabelOf(r) { const f = r.tid && findTodo(r.tid); return f ? f.t.t : (sub(r.sid) || {}).name || '자유 공부'; }
 function stopTimer(silent, endAt, why) { // endAt: 앱 밖에서 멈춘 시각 (없으면 지금)
   if (!D.running) return;
-  const r = D.running, e = Math.max(r.start, Math.min(Date.now(), endAt || Date.now()));
+  const r = D.running, e = Math.max(r.start, Math.min(Date.now(), endAt || Date.now(), r.pomo ? r.pomo.end : Infinity)); // 뽀모도로는 집중 끝 시각까지만
   if (e - r.start >= 1000) D.sessions.push({ sid: r.sid, tid: r.tid, s: r.start, e }); // 1초 이상이면 기록
   D.running = null; save(); native('keepScreenOn', false); native('studyStop');
   const sec = Math.floor((e - r.start) / 1000);
@@ -693,13 +743,18 @@ function renderRoom() {
   const po = opts.find(o => o.key === roomPick);
   const oc = screen.querySelector('.room .chipsd'), keepX = oc ? oc.scrollLeft : 0; // 할 일 칩 가로 스크롤 위치 유지
   const rk = curTheme().k;
+  const pr = D.running && D.running.pomo, pb = !D.running && D.pbrk, pc = pcfg();
+  const big = pr ? mmss((pr.end - Date.now()) / 1000) : pb ? mmss((pb.end - Date.now()) / 1000) : D.running ? hms((Date.now() - D.running.start) / 1000) : isPomo() ? mmss(pc.f * 60) : '0:00:00';
+  const subT = pb ? `${pb.long ? '긴 휴식' : '휴식'} 중 · 공부시간에 안 들어가요` : (pr ? `집중 ${pr.i}/${pc.n} · ` : '') + (D.running ? esc(runLabel) : (po ? esc(po.label) : '자유 공부')) + ' · 오늘 ' + hms(studiedSec(todayKey()));
+  const nowL = pb ? `${pb.long ? '긴 휴식' : '휴식'} 남은 시간` : pr ? `집중 ${pr.i}/${pc.n} 남은 시간 · ${esc(runLabel)}` : D.running ? '지금 · ' + esc(runLabel) : isPomo() ? '뽀모도로 집중' : '지금';
   screen.innerHTML = `<div class="scroll room${D.running ? ' run' : ''}" style="overflow:hidden"><div class="art"${isOrb(rk) ? '' : ` style="background-image:url(${myRoomImg(rk)})"`}></div>${lvChip()}
     <div class="head"><span class="tt" style="color:#fff">스터디룸</span><div class="rvt">${[['me', '내 방'], ['group', '같이']].map(([k, n]) => `<span class="tap${(D.roomView || 'group') === k ? ' on' : ''}" data-rv="${k}">${n}</span>`).join('')}</div><div class="av tap" data-act="profile">${AV}</div></div>
     <div class="timer">
+      ${D.running ? '' : `<div class="tmd"><div class="tms">${[['sw', '스톱워치'], ['pomo', '뽀모도로']].map(([k, n]) => `<span class="tap${(D.tmode || 'sw') === k ? ' on' : ''}" data-tm="${k}">${n}</span>`).join('')}</div>${isPomo() ? `<span class="tap pmc" data-act="pomocfg">집중 ${pc.f}분 · 휴식 ${pc.b}분 ›</span>` : ''}</div>`}
       ${D.running || !opts.length ? '' : `<div class="chipsd">${opts.map(o => `<span class="tap${o.key === roomPick ? ' on' : ''}" data-pick="${o.key}" style="--c:${o.s.c}"><i></i>${esc(o.label)}</span>`).join('')}</div>`}
-      <div class="rowx"><div class="tx"><div class="sub" id="rmSub">${D.running ? esc(runLabel) + ' · 오늘 ' + hms(studiedSec(todayKey())) : (po ? esc(po.label) : '자유 공부') + ' · 오늘 ' + hms(studiedSec(todayKey()))}</div>
-        <div class="t num" id="rmT">${D.running ? hms((Date.now() - D.running.start) / 1000) : '0:00:00'}</div>
-        <div class="dual"><div><small>오늘 총 공부</small><b class="num" id="rmTot">${hms(studiedSec(todayKey()))}</b></div><div><small id="rmNowL">${D.running ? '지금 · ' + esc(runLabel) : '지금'}</small><b class="num" id="rmNow">${D.running ? hms((Date.now() - D.running.start) / 1000) : '0:00:00'}</b></div></div></div>
+      <div class="rowx"><div class="tx"><div class="sub" id="rmSub">${subT}</div>
+        <div class="t num" id="rmT">${big}</div>
+        <div class="dual"><div><small>오늘 총 공부</small><b class="num" id="rmTot">${hms(studiedSec(todayKey()))}</b></div><div><small id="rmNowL">${nowL}</small><b class="num" id="rmNow">${big}</b></div></div></div>
         <div class="pp tap" data-act="roomtoggle">${D.running ? PAUSE : '<svg viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>'}</div></div>
       ${lockLine()}
     </div></div>`;
@@ -722,7 +777,15 @@ function drawOrbRoom() {
   orbAnim();
 }
 function tickRoom() {
+  if (!D.running && D.pbrk) { const v = mmss((D.pbrk.end - Date.now()) / 1000); ['#rmT', '#rmNow'].forEach(x => { const e = $(x); if (e) e.textContent = v; }); return; }
   if (!D.running) return;
+  if (D.running.pomo) { // 뽀모도로: 남은 집중 시간
+    const v = mmss((D.running.pomo.end - Date.now()) / 1000); ['#rmT', '#rmNow'].forEach(x => { const e = $(x); if (e) e.textContent = v; });
+    const tot = $('#rmTot'); if (tot) tot.textContent = hms(studiedSec(todayKey()));
+    const u = $('#rmSub'); if (u) u.textContent = `집중 ${D.running.pomo.i}/${pcfg().n} · ${runLabelOf(D.running)} · 오늘 ${hms(studiedSec(todayKey()))}`;
+    if (Date.now() - _orbAt > 30000) drawOrbRoom();
+    return;
+  }
   if (Date.now() - _orbAt > 30000) drawOrbRoom();
   const t = $('#rmT'); if (t) t.textContent = hms((Date.now() - D.running.start) / 1000);
   const tot = $('#rmTot'); if (tot) tot.textContent = hms(studiedSec(todayKey()));
@@ -821,7 +884,7 @@ screen.addEventListener('click', e => {
   if (cb) { R.shopCat = cb.dataset.cat; render(); screen.querySelector('.scroll') && (screen.querySelector('.scroll').scrollTop = 0); return; }
   const tb = e.target.closest('[data-theme]');
   if (tb) { if (!owns(tb.dataset.theme)) return; D.roomTheme = tb.dataset.theme; save('테마 적용 버튼'); renderKeep(); toast(curTheme().n + ' 테마를 적용했어요'); return; }
-  const el = e.target.closest('[data-act],[data-day],[data-mon],[data-play],[data-ck],[data-hck],[data-edit],[data-addtodo],[data-pick],[data-cta],[data-launch]');
+  const el = e.target.closest('[data-act],[data-day],[data-mon],[data-play],[data-ck],[data-hck],[data-edit],[data-addtodo],[data-pick],[data-tm],[data-cta],[data-launch]');
   if (!el) return;
   const ds = el.dataset;
   if (ds.act) {
@@ -840,6 +903,7 @@ screen.addEventListener('click', e => {
     else if (a === 'lock') sheetLock();
     else if (a === 'addplan') sheetTodo(null);
     else if (a === 'lvinfo') toast(`오늘 목표 ${kdur(lvGoalSec() / 60)}${goalMin(todayKey()) ? '' : '(목표 없음 → 기본)'}의 40%면 Lv.2, 80%면 Lv.3 · 매일 Lv.1부터 다시 자라요`);
+    else if (a === 'pomocfg') sheetPomo();
     else if (a === 'roomtoggle') {
       if (D.running) stopTimer();
       else if (roomPick && roomPick !== 'free') { const [sid, tid] = roomPick.split('|'); startTimer(sid, tid || null); }
@@ -857,6 +921,7 @@ screen.addEventListener('click', e => {
   else if (ds.hck) { toggleTodo(ds.hck); renderHome(); }
   else if (ds.edit) sheetTodo(ds.edit);
   else if (ds.addtodo !== undefined) inlineAdd(el, +ds.addtodo);
+  else if (ds.tm) { if ((D.tmode || 'sw') !== ds.tm) { D.tmode = ds.tm; D.pbrk = null; save(); renderRoom(); } }
   else if (ds.pick) { roomPick = roomPick === ds.pick ? 'free' : ds.pick; renderRoom(); } // 고른 할 일을 다시 누르면 선택 해제 → 자유 공부
   else if (ds.launch) native('launchApp', ds.launch);
 });
@@ -1203,17 +1268,18 @@ window.addEventListener('popstate', () => { if (window.appBack()) history.pushSt
 let lastDay = todayKey();
 setInterval(() => {
   if (todayKey() !== lastDay) { lastDay = todayKey(); render(); return; }
-  if (!D.running) return;
+  if (pomoTick()) { render(); return; }
+  if (!D.running) { if (D.pbrk && R.tab === 'room') tickRoom(); return; }
   if (checkAutoDone()) { render(); return; }
   if (R.tab === 'home') tickHome();
   else if (R.tab === 'room') tickRoom();
   else if (R.tab === 'planner' && R.day && Math.floor(Date.now() / 1000) % 15 === 0) { const t = $('#dayT'); if (t) t.firstChild.textContent = hm(studiedSec(R.day)); drawTimetable(R.day); }
 }, 1000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { syncNative(); render(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { syncNative(); pomoTick(); render(); } });
 window.onNativeStop = () => { syncNative(); render(); };
-window.onNativeResume = () => { syncNative(); render(); if (lockSheetRefresh) lockSheetRefresh(); if (window.Android && window.Android.takeBounced && window.Android.takeBounced() && D.running) toast('공부 중에는 허용한 앱만 쓸 수 있어요'); };
+window.onNativeResume = () => { syncNative(); pomoTick(); render(); if (lockSheetRefresh) lockSheetRefresh(); if (window.Android && window.Android.takeBounced && window.Android.takeBounced() && D.running) toast('공부 중에는 허용한 앱만 쓸 수 있어요'); };
 
-syncNative();
+syncNative(); pomoTick();
 if (D.running) native('keepScreenOn', true);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 render();

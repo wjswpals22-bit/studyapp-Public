@@ -917,3 +917,15 @@ input,textarea{user-select:text;-webkit-user-select:text}
 @keyframes obUp{0%{transform:translateY(0);opacity:0}15%{opacity:.8}100%{transform:translateY(-46px);opacity:0}}
 @keyframes obFk{0%,100%{transform:scale(1);opacity:1}30%{transform:scale(1.04,1.07);opacity:.92}60%{transform:scale(.98,1.02);opacity:1}}
 @keyframes obDr{0%,100%{transform:translateX(0)}50%{transform:translateX(-14px)}}
+/* 뽀모도로 (v0.2.5): 스톱워치 | 뽀모도로 선택 + 설정 */
+.tmd{display:flex;align-items:center;gap:8px;margin:0 0 10px}
+.tms{display:flex;background:rgba(255,255,255,.08);border-radius:999px;padding:3px;gap:2px}
+.tms span{font-size:12px;font-weight:700;color:rgba(255,255,255,.7);padding:5px 11px;border-radius:999px}
+.tms span.on{background:#fff;color:#1F2A44}
+.pmc{margin-left:auto;font-size:12px;font-weight:600;color:rgba(255,255,255,.75);white-space:nowrap}
+.pmr{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:16px;background:#F7F8FA;margin-bottom:8px}
+.pmr b{flex:1;font-size:15px;font-weight:600}
+.pmr span{width:32px;height:32px;border-radius:50%;background:#fff;box-shadow:inset 0 0 0 1px #E5E8EB;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:600;color:#1F2A44}
+.pmr em{font-style:normal;min-width:44px;text-align:center;font-size:15px;font-weight:700;color:#1F2A44}
+.pmh{font-size:12.5px;color:#8B95A1;margin:4px 2px 16px}
+.of .tmd{justify-content:center}
