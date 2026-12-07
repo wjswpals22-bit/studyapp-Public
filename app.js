@@ -17,9 +17,31 @@ function defaults() {
   return { subjects: subs, sessions: [], running: null, lastSid: null, plans: {}, vows: {}, vowHome: true, ddays: [], ddSel: null };
 }
 let D;
-try { D = JSON.parse(localStorage.getItem(KEY)) || defaults(); } catch (e) { D = defaults(); }
+try { D = JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { D = null; }
+// 앱(APK)에서는 기록을 앱 파일에도 백업 → 둘 중 더 나중에 저장된 쪽을 씀 (업데이트 직후 마지막 변경이 사라지던 문제)
+try {
+  const nb = window.Android && Android.restore ? Android.restore() : '';
+  const B = nb ? JSON.parse(nb) : null;
+  if (B && (!D || (B._ts || 0) > (D._ts || 0))) { D = B; window._src = '앱 백업'; } else if (D) window._src = '기본 저장소';
+} catch (e) { }
+if (!D) { D = defaults(); window._src = '처음 시작'; }
 if (D.roomTheme === 'train') D.roomTheme = 'lofi'; // 기차 테마 삭제 (v0.1.24) → 기록은 그대로, 테마만 로파이로
-function save() { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) { } }
+// 다이아·구매·적용 테마가 바뀔 때마다 기록 (원인 추적용, 내 정보의 앱 버전 줄을 누르면 보임)
+const APPV = '0.1.34';
+let _snap = null;
+const snapOf = () => ({ dia: D.dia, th: D.roomTheme || 'lofi', own: (D.owned || []).join(',') });
+function logChange(why) {
+  const n = snapOf(), o = _snap; _snap = n;
+  if (!o || (o.dia === n.dia && o.th === n.th && o.own === n.own)) return;
+  D._log = (D._log || []).slice(-39);
+  D._log.push({ t: Date.now(), v: APPV, why, dia: [o.dia, n.dia], th: [o.th, n.th], own: o.own === n.own ? undefined : n.own });
+}
+function save(why) {
+  if (typeof D.dia === 'number') logChange(why || '');
+  D._ts = Date.now(); const js = JSON.stringify(D);
+  try { localStorage.setItem(KEY, js); } catch (e) { }
+  try { if (window.Android && Android.backup) Android.backup(js); } catch (e) { }
+}
 save();
 
 // ---------- 날짜/시간 도우미 ----------
@@ -191,27 +213,61 @@ const THEMES = [
   ...DESK.map(t => ({ k: t.k, n: t.n, d: t.d, bg: t.bg, light: !t.dark && !t.rdark, isNew: 1 }))
 ];
 const CATS = [
-  { k: 'desk', n: '책상', d: '내 책상에 앉아 공부하는 느낌', tone: '#F1E6D6', ink: '#7A5A3A', ks: DESK.filter(t => t.cat === 'desk').map(t => t.k) },
-  { k: 'dream', n: '상상 책상', d: '마법학교부터 우주까지, 꿈속의 책상', tone: '#E6E2F2', ink: '#5A4C86', ks: DESK.filter(t => t.cat === 'dream').map(t => t.k) },
+  { k: 'desk', n: '데스크 컬렉션', d: '내 방 책상부터 마법학교·우주까지', tone: '#F1E6D6', ink: '#7A5A3A', ks: DESK.map(t => t.k) },
   { k: 'animal', n: '동물', d: '귀여운 친구들과 함께 공부해요', tone: '#F6E7D8', ink: '#8A5A3C', ks: ['lofi', 'cherry', 'forest', 'sea', 'snow'] },
   { k: 'focus', n: '집중', d: '장식은 덜고 공부에만 몰입해요', tone: '#EEE8DE', ink: '#6B5E4E', ks: ['orb'] }
 ];
+// ---------- 다이아 (상점 재화) ----------
+// 가격표는 여기 한 곳에서만 바꾸면 됨 (0 = 무료)
+const SHOP = {
+  start: 3000,      // 처음 받는 다이아 (테스트용)
+  testCharge: 1000, // 상점 다이아 칩을 누르면 충전되는 양 (테스트용, 결제 없음)
+  price: {
+    lofi: 0, orb: 0,
+    cherry: 300, forest: 400, sea: 400, snow: 500,
+    dok: 600, white: 800, green: 800, myroom: 900, black: 900,
+    magic: 1500, sky: 1500, deep: 1800, space: 2000
+  }
+};
+const DIA = '<svg class="dia" viewBox="0 0 24 24"><path d="M7 4h10l4 5-9 11L3 9z" fill="#7FC8F2"/><path d="M3 9h18M9 4l3 5 3-5M12 9v11M7.5 9 12 20l4.5-11" fill="none" stroke="#3E8FC9" stroke-width="1.2" stroke-linejoin="round"/></svg>';
+if (typeof D.dia !== 'number') D.dia = SHOP.start;
+if (!Array.isArray(D.owned)) D.owned = [];
+_snap = snapOf(); // 시작할 때 값 (불러온 곳: window._src)
+D._boot = (D._boot || []).slice(-9).concat([{ t: Date.now(), v: APPV, src: window._src, dia: D.dia, th: D.roomTheme || 'lofi' }]); save();
+const priceOf = k => SHOP.price[k] || 0;
+const owns = k => !priceOf(k) || D.owned.includes(k) || k === (D.roomTheme || 'lofi');
+const diaFmt = n => n.toLocaleString('ko-KR');
 const thImg = k => `img/${k}_wide.jpg`;
 const roomImg = k => `img/${k}_tall.jpg`;
 // 공부할수록 자라는 방: 누적 공부시간(테마와 무관한 기록)으로 단계가 정해짐
-const GROW = ['lofi', 'cherry', 'forest', 'sea', 'snow'], LVH = [0, 10, 40];
+// 방 단계 (v0.1.31): 모든 테마(오브 제외) = 쉬는 중 + 공부 중 Lv.1/2/3. 단계는 누적 공부시간(테마와 무관한 기록)
+const ANIMAL = ['lofi', 'cherry', 'forest', 'sea', 'snow'], LVH = [0, 10, 40];
+const grows = k => k !== 'orb';
 function totalStudySec() { return allSessions().reduce((a, r) => a + Math.max(0, r.e - r.s), 0) / 1000; }
-function roomLv() { const h = totalStudySec() / 3600; return h >= LVH[2] ? 3 : h >= LVH[1] ? 2 : 1; }
-function myRoomImg(k) { // 내 방 그림: 단계별 방, 다 자란 방은 공부를 쉬면 잠든 모습
-  if (!GROW.includes(k)) return roomImg(k);
-  const lv = roomLv(); if (lv < 3) return `img/${k}_lv${lv}.jpg`;
-  return D.running ? roomImg(k) : `img/${k}_idle.jpg`;
+function realLv() { const h = totalStudySec() / 3600; return h >= LVH[2] ? 3 : h >= LVH[1] ? 2 : 1; }
+// 그림 이름: st = 'rest' | 1 | 2 | 3. 동물 쉬는 중 = 누워 쉬는 그림(_idle), 책상 Lv.2 = 원래 그림(_tall)
+function artName(k, st) {
+  if (ANIMAL.includes(k)) return st === 'rest' ? `${k}_idle` : `${k}_lv${st}`;
+  return st === 'rest' ? `${k}_rest` : st === 2 ? `${k}_tall` : `${k}_lv${st}`;
+}
+// 테스트용 미리보기 (D.lvPrev): 0 = 실제, -1 = 쉬는 중, 1~3 = 공부 중 그 단계
+function roomLv() { return D.lvPrev > 0 ? D.lvPrev : realLv(); }
+function myRoomName(k) {
+  if (!grows(k)) return `${k}_tall`;
+  const p = D.lvPrev || 0;
+  if (p === -1) return artName(k, 'rest');
+  if (p > 0) return artName(k, p);
+  return D.running ? artName(k, realLv()) : artName(k, 'rest');
+}
+function myRoomImg(k) { return `img/${myRoomName(k)}.jpg`; }
+function lvPick() { // 테스트용 미리보기: 쉬는 중 / 공부 중 Lv.1~3
+  return `<div class="rlvp"><small>미리보기</small>${[[0, '실제'], [-1, '쉬는 중'], [1, 'Lv.1'], [2, 'Lv.2'], [3, 'Lv.3']].map(([v, n]) => `<span class="tap${(D.lvPrev || 0) === v ? ' on' : ''}" data-lvp="${v}">${n}</span>`).join('')}</div>`;
 }
 function lvChip() {
-  if (!GROW.includes(curTheme().k)) return '';
-  const lv = roomLv(), h = totalStudySec() / 3600;
+  if (!grows(curTheme().k)) return '';
+  const lv = realLv(), h = totalStudySec() / 3600;
   const nx = lv < 3 ? `Lv.${lv + 1}까지 ${Math.max(1, Math.ceil(LVH[lv] - h))}시간` : '다 자란 방';
-  return `<div class="rlv tap" data-act="lvinfo"><b>방 Lv.${lv}</b><span>${nx}</span><i style="width:${lv < 3 ? Math.min(100, (h - LVH[lv - 1]) / (LVH[lv] - LVH[lv - 1]) * 100) : 100}%"></i></div>`;
+  return `<div class="rlv tap" data-act="lvinfo"><b>방 Lv.${lv}</b><span>${nx}</span><i style="width:${lv < 3 ? Math.min(100, (h - LVH[lv - 1]) / (LVH[lv] - LVH[lv - 1]) * 100) : 100}%"></i></div>${lvPick()}`;
 }
 const curTheme = () => THEMES.find(t => t.k === D.roomTheme) || THEMES[0];
 
@@ -389,7 +445,7 @@ TM.orb = {grain: 1, kick: 'DEEP FOCUS', c: [],
  hero: (h) => `<defs><radialGradient id="obH" cx=".42" cy=".4" r=".5"><stop offset="0" stop-color="#FFE6B8"/><stop offset=".45" stop-color="#F7B37A"/><stop offset=".8" stop-color="#EE8B78" stop-opacity=".55"/><stop offset="1" stop-color="#EE8B78" stop-opacity="0"/></radialGradient><filter id="obG" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="12"/></filter></defs><circle cx="${W - 40}" cy="18" r="66" fill="url(#obH)" filter="url(#obG)" opacity=".85"/><circle cx="${W - 40}" cy="18" r="84" fill="none" stroke="rgba(27,26,25,.09)" stroke-dasharray="3 4"/>`,
  hpt: '14px'};
 
-const DV = {"lofi": {"--sgbg": "#2A283E", "--sgon": "#F0B470", "--sgtx": "#1D1C2A", "--sgoff": "rgba(236,229,244,.6)", "--pp": "#2C2A40", "--pl": "rgba(255,255,255,.075)", "--pm": "rgba(240,180,112,.35)", "--hole": "#F2F4F6", "--ink": "#ECE5F4", "--ink2": "rgba(236,229,244,.5)", "--hl": "#F0B470", "--chip": "rgba(255,255,255,.07)", "--chipon": "rgba(255,255,255,.16)", "--tape": "repeating-linear-gradient(45deg,rgba(240,180,112,.75) 0 5px,rgba(240,180,112,.45) 5px 10px)", "--tbbg": "#1F1E2D", "--tbtx": "rgba(236,229,244,.55)", "--tbon": "#F0B470"}, "cherry": {"--sgbg": "#FFE3EA", "--sgon": "#EC7A97", "--sgtx": "#fff", "--sgoff": "#C2899A", "--pp": "#FFFCFD", "--pl": "#F6DAE2", "--pm": "rgba(236,122,151,.45)", "--hole": "#F2F4F6", "--ink": "#4E3640", "--ink2": "#B98D9A", "--hl": "#E05F80", "--chip": "#FFF0F3", "--chipon": "#fff", "--tape": "repeating-linear-gradient(90deg,#F7B3C4 0 6px,#FBD3DD 6px 12px)", "--tbbg": "#fff", "--tbtx": "#C2899A", "--tbon": "#E05F80"}, "forest": {"--sgbg": "#634630", "--sgsh": "inset 0 -2px 0 #4A3322", "--sgon": "#F4E2BC", "--sgtx": "#4A3020", "--sgoff": "#E8D3AE", "--pp": "#FCF6EA", "--pl": "#E9DAB9", "--pm": "rgba(196,106,78,.45)", "--hole": "#F2F4F6", "--ink": "#4A3624", "--ink2": "#A48B6E", "--hl": "#B8662F", "--chip": "#F3E7CF", "--chipon": "#FFFBF2", "--tape": "repeating-linear-gradient(90deg,#8DB37A 0 6px,#A9C796 6px 12px)", "--tbbg": "#634630", "--tbtx": "rgba(246,230,200,.65)", "--tbon": "#FFD27A"}, "sea": {"--sgbg": "#DDF2FA", "--sgon": "#2F86C4", "--sgtx": "#fff", "--sgoff": "#4C7A98", "--pp": "#FDFEFF", "--pl": "#D8ECF5", "--pm": "rgba(240,149,126,.5)", "--hole": "#F2F4F6", "--ink": "#1F3D55", "--ink2": "#86A4B8", "--hl": "#1F6FAE", "--chip": "#EAF6FB", "--chipon": "#fff", "--tape": "repeating-linear-gradient(90deg,#7CC4EA 0 4px,#fff 4px 8px)", "--tbbg": "#fff", "--tbtx": "#86A4B8", "--tbon": "#1F6FAE"}, "snow": {"--sgbg": "#27304D", "--sgon": "#F7FAFF", "--sgtx": "#1F2A44", "--sgoff": "rgba(232,238,248,.6)", "--pp": "#262F4A", "--pl": "rgba(255,255,255,.075)", "--pm": "rgba(232,93,93,.45)", "--hole": "#F2F4F6", "--ink": "#E8EEF8", "--ink2": "rgba(232,238,248,.5)", "--hl": "#A9C8F0", "--chip": "rgba(255,255,255,.07)", "--chipon": "rgba(255,255,255,.18)", "--tape": "repeating-linear-gradient(45deg,#E85D5D 0 5px,#F7FAFF 5px 10px)", "--tbbg": "#1B2238", "--tbtx": "rgba(232,238,248,.55)", "--tbon": "#fff"}, "orb": {"--sgbg": "rgba(27,26,25,.06)", "--sgon": "#1B1A19", "--sgtx": "#F4EFE7", "--sgoff": "#8C8378", "--pp": "#FBF8F3", "--pl": "rgba(27,26,25,.08)", "--pm": "rgba(233,138,110,.45)", "--hole": "#F2F4F6", "--ink": "#1B1A19", "--ink2": "#8C8378", "--hl": "#E98A6E", "--chip": "rgba(27,26,25,.05)", "--chipon": "#fff", "--tape": "repeating-linear-gradient(90deg,#F7B37A 0 6px,#FFE6B8 6px 12px)", "--tbbg": "#1B1A19", "--tbtx": "rgba(244,239,231,.55)", "--tbon": "#F7B37A"}};
+const DV = {"lofi": {"--sgbg": "#2A283E", "--sgon": "#F0B470", "--sgtx": "#1D1C2A", "--sgoff": "rgba(236,229,244,.85)", "--pp": "#2C2A40", "--pl": "rgba(255,255,255,.075)", "--pm": "rgba(240,180,112,.35)", "--hole": "#F2F4F6", "--ink": "#ECE5F4", "--ink2": "rgba(236,229,244,.5)", "--hl": "#F0B470", "--chip": "rgba(255,255,255,.07)", "--chipon": "rgba(255,255,255,.16)", "--tape": "repeating-linear-gradient(45deg,rgba(240,180,112,.75) 0 5px,rgba(240,180,112,.45) 5px 10px)", "--tbbg": "#1F1E2D", "--tbtx": "rgba(236,229,244,.55)", "--tbon": "#F0B470"}, "cherry": {"--sgbg": "#FFE3EA", "--sgon": "#EC7A97", "--sgtx": "#fff", "--sgoff": "#A0606F", "--pp": "#FFFCFD", "--pl": "#F6DAE2", "--pm": "rgba(236,122,151,.45)", "--hole": "#F2F4F6", "--ink": "#4E3640", "--ink2": "#B98D9A", "--hl": "#E05F80", "--chip": "#FFF0F3", "--chipon": "#fff", "--tape": "repeating-linear-gradient(90deg,#F7B3C4 0 6px,#FBD3DD 6px 12px)", "--tbbg": "#fff", "--tbtx": "#C2899A", "--tbon": "#E05F80"}, "forest": {"--sgbg": "#634630", "--sgsh": "inset 0 -2px 0 #4A3322", "--sgon": "#F4E2BC", "--sgtx": "#4A3020", "--sgoff": "#E8D3AE", "--pp": "#FCF6EA", "--pl": "#E9DAB9", "--pm": "rgba(196,106,78,.45)", "--hole": "#F2F4F6", "--ink": "#4A3624", "--ink2": "#A48B6E", "--hl": "#B8662F", "--chip": "#F3E7CF", "--chipon": "#FFFBF2", "--tape": "repeating-linear-gradient(90deg,#8DB37A 0 6px,#A9C796 6px 12px)", "--tbbg": "#634630", "--tbtx": "rgba(246,230,200,.65)", "--tbon": "#FFD27A"}, "sea": {"--sgbg": "#DDF2FA", "--sgon": "#2F86C4", "--sgtx": "#fff", "--sgoff": "#3B6884", "--pp": "#FDFEFF", "--pl": "#D8ECF5", "--pm": "rgba(240,149,126,.5)", "--hole": "#F2F4F6", "--ink": "#1F3D55", "--ink2": "#86A4B8", "--hl": "#1F6FAE", "--chip": "#EAF6FB", "--chipon": "#fff", "--tape": "repeating-linear-gradient(90deg,#7CC4EA 0 4px,#fff 4px 8px)", "--tbbg": "#fff", "--tbtx": "#86A4B8", "--tbon": "#1F6FAE"}, "snow": {"--sgbg": "#27304D", "--sgon": "#F7FAFF", "--sgtx": "#1F2A44", "--sgoff": "rgba(232,238,248,.85)", "--pp": "#262F4A", "--pl": "rgba(255,255,255,.075)", "--pm": "rgba(232,93,93,.45)", "--hole": "#F2F4F6", "--ink": "#E8EEF8", "--ink2": "rgba(232,238,248,.5)", "--hl": "#A9C8F0", "--chip": "rgba(255,255,255,.07)", "--chipon": "rgba(255,255,255,.18)", "--tape": "repeating-linear-gradient(45deg,#E85D5D 0 5px,#F7FAFF 5px 10px)", "--tbbg": "#1B2238", "--tbtx": "rgba(232,238,248,.55)", "--tbon": "#fff"}, "orb": {"--sgbg": "rgba(27,26,25,.06)", "--sgon": "#1B1A19", "--sgtx": "#F4EFE7", "--sgoff": "#5E574F", "--pp": "#FBF8F3", "--pl": "rgba(27,26,25,.08)", "--pm": "rgba(233,138,110,.45)", "--hole": "#F2F4F6", "--ink": "#1B1A19", "--ink2": "#8C8378", "--hl": "#E98A6E", "--chip": "rgba(27,26,25,.05)", "--chipon": "#fff", "--tape": "repeating-linear-gradient(90deg,#F7B37A 0 6px,#FFE6B8 6px 12px)", "--tbbg": "#1B1A19", "--tbtx": "rgba(244,239,231,.55)", "--tbon": "#F7B37A"}};
 // 책상 테마 플래너 색: DESK 표에서 만듦 (달력 띠 = 책상 그림)
 const hexA = (h, a) => { const n = parseInt(h.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
 const deskBand = (k, bg) => (h) => `<defs><linearGradient id="dkf${k}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${bg}" stop-opacity=".92"/><stop offset=".45" stop-color="${bg}" stop-opacity=".55"/><stop offset="1" stop-color="${bg}" stop-opacity="0"/></linearGradient></defs><image href="img/${k}_wide.jpg" x="0" y="0" width="${W}" height="${h}" preserveAspectRatio="xMidYMid slice"/><rect width="${W}" height="${h}" fill="url(#dkf${k})"/>`;
@@ -402,7 +458,7 @@ DESK.forEach(t => {
       '--gsh': d ? 'inset 0 0 0 1px rgba(255,255,255,.06)' : `0 4px 12px -6px ${hexA(tx, .2)}`, '--ddbg': hexA(a, .16), '--ddtx': a, '--ckb': hexA(tx, .28), '--ckbg': d ? 'transparent' : '#fff', '--ckm': t.p0,
       '--btx': d ? t.p0 : '#fff', '--bbtn': a, '--bsh': `0 6px 14px -6px ${hexA(a, .6)}`, '--tln': hexA(tx, .09), '--tln2': hexA(tx, .04), '--tgbg': d ? 'rgba(255,255,255,.07)' : '#fff', '--sh': `0 12px 26px -18px ${d ? 'rgba(0,0,0,.8)' : hexA(tx, .35)}`, '--grain': d ? '.12' : '0' },
     band: deskBand(t.k, t.p1), body: () => '', hero: () => '', hpt: '14px' };
-  DV[t.k] = { '--sgbg': d ? 'rgba(255,255,255,.08)' : hexA(tx, .06), '--sgon': a, '--sgtx': d ? t.p0 : '#fff', '--sgoff': hexA(tx, .55), '--pp': d ? t.p1 : '#FFFFFF', '--pl': hexA(tx, .08), '--pm': hexA(a, .4), '--hole': '#F2F4F6',
+  DV[t.k] = { '--sgbg': d ? t.p0 : hexA(tx, .06), '--sgon': a, '--sgtx': d ? t.p0 : '#fff', '--sgoff': hexA(tx, .78), '--pp': d ? t.p1 : '#FFFFFF', '--pl': hexA(tx, .08), '--pm': hexA(a, .4), '--hole': '#F2F4F6',
     '--ink': tx, '--ink2': hexA(tx, .5), '--hl': a, '--chip': hexA(tx, .06), '--chipon': d ? 'rgba(255,255,255,.16)' : '#fff', '--tape': `repeating-linear-gradient(45deg,${hexA(a, .75)} 0 5px,${hexA(a, .45)} 5px 10px)`, '--tbbg': d ? t.p0 : '#fff', '--tbtx': hexA(tx, .55), '--tbon': a };
 });
 const SV = (w, h, b) => `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${b}</svg>`;
@@ -484,7 +540,7 @@ const DTOOLS = [['sticker', '스티커', '<path d="M5 4h10l4 4v12H5z"/><path d="
 let dTool = 'sticker';
 function diaryOf(k, make) { D.diary = D.diary || {}; if (!D.diary[k] && make) D.diary[k] = { text: '', w: null, m: null, pen: '', paper: 'line', items: [] }; return D.diary[k]; }
 function cleanDiary(k) { const d = D.diary && D.diary[k]; if (d && !d.text && d.w == null && d.m == null && !d.pen && d.paper === 'line' && !d.items.length) delete D.diary[k]; }
-function saveDiary(k) { cleanDiary(k); try { localStorage.setItem(KEY, JSON.stringify(D)); return true; } catch (e) { return false; } }
+function saveDiary(k) { cleanDiary(k); D._ts = Date.now(); const js = JSON.stringify(D); try { if (window.Android && Android.backup) Android.backup(js); } catch (e) { } try { localStorage.setItem(KEY, js); return true; } catch (e) { return false; } }
 function dItemHtml(it, i) {
   const st = `left:${(it.x * 100).toFixed(2)}%;top:${(it.y * 100).toFixed(2)}%;transform:translate(-50%,-50%) rotate(${it.r}deg)`;
   if (it.t === 's') return `<div class="dit dstk" data-i="${i}" style="${st}">${STICKERS[it.i] || ''}</div>`;
@@ -601,7 +657,8 @@ function renderRoom() {
   if (!roomPick || !opts.find(o => o.key === roomPick)) { const lt = opts.find(o => o.key.endsWith('|' + D.lastTid)); roomPick = (lt || opts[0] || {}).key || null; }
   const po = opts.find(o => o.key === roomPick);
   const oc = screen.querySelector('.room .chipsd'), keepX = oc ? oc.scrollLeft : 0; // 할 일 칩 가로 스크롤 위치 유지
-  screen.innerHTML = `<div class="scroll room" style="overflow:hidden"><div class="art" style="background-image:url(${myRoomImg(curTheme().k)})"></div>${lvChip()}
+  const rk = curTheme().k;
+  screen.innerHTML = `<div class="scroll room" style="overflow:hidden"><div class="art" style="background-image:url(${myRoomImg(rk)})"></div>${lvChip()}
     <div class="head"><span class="tt" style="color:#fff">스터디룸</span><div class="rvt">${[['me', '내 방'], ['group', '같이']].map(([k, n]) => `<span class="tap${(D.roomView || 'group') === k ? ' on' : ''}" data-rv="${k}">${n}</span>`).join('')}</div><div class="av tap" data-act="profile">${AV}</div></div>
     <div class="timer">
       ${D.running ? '' : `<div class="chipsd">${opts.map(o => `<span class="tap${o.key === roomPick ? ' on' : ''}" data-pick="${o.key}" style="--c:${o.s.c}"><i></i>${esc(o.label)}</span>`).join('') || '<span class="tap" data-act="newsub">+ 테마 추가</span>'}</div>`}
@@ -633,16 +690,16 @@ function renderShop() {
   if (cat) {
     const list = cat.ks.map(k => THEMES.find(t => t.k === k));
     screen.innerHTML = `<div class="scroll soon shop"><div class="wrap">
-      <div class="head shh" style="padding:0 4px"><button class="bk tap" data-act="shopback">${BK}</button><span class="tt">${cat.n} 테마</span><div class="av tap" data-act="profile">${AV}</div></div>
+      <div class="head shh" style="padding:0 4px"><button class="bk tap" data-act="shopback">${BK}</button><span class="tt">${cat.n} 테마</span>${diaChip()}<div class="av tap" data-act="profile">${AV}</div></div>
       <div class="cathero" style="--tone:${cat.tone};--ink:${cat.ink}"><b>${cat.n}</b><span>${cat.d}</span><em>${list.length}개 테마</em></div>
-      ${list.map(t => `<div class="thc${t.k === cur ? ' on' : ''}"><div class="thimg" style="background-image:url(${thImg(t.k)})">${t.isNew ? '<u class="new">NEW</u>' : ''}</div>
-        <div class="thb"><div><b>${t.n}</b><span>${t.d}</span><i class="price">무료</i></div>${t.k === cur ? '<em>적용 중</em>' : `<button class="tap" data-theme="${t.k}">적용하기</button>`}</div></div>`).join('')}
+      <div class="thgrid">${list.map(t => `<div class="thc${t.k === cur ? ' on' : ''}"><div class="thimg" style="background-image:url(${roomImg(t.k)})${t.k === 'orb' ? ';background-position:center top' : ''}">${t.isNew ? '<u class="new">NEW</u>' : ''}</div>
+        <div class="thb"><div><b>${t.n}</b>${owns(t.k) ? `<i class="price">${priceOf(t.k) ? '보유 중' : '무료'}</i>` : `<i class="price dp">${DIA}${diaFmt(priceOf(t.k))}</i>`}</div>${t.k === cur ? '<em>적용 중</em>' : owns(t.k) ? `<button class="tap" data-theme="${t.k}">적용하기</button>` : `<button class="tap buy" data-buy="${t.k}">구매하기</button>`}</div></div>`).join('')}</div>
     </div></div>`;
     return;
   }
   const ct = curTheme();
   screen.innerHTML = `<div class="scroll soon shop"><div class="wrap">
-    <div class="head" style="padding:0 4px"><span class="tt">상점</span><div class="av tap" data-act="profile">${AV}</div></div>
+    <div class="head shh" style="padding:0 4px"><span class="tt">상점</span>${diaChip()}<div class="av tap" data-act="profile">${AV}</div></div>
     <div class="nowth"><div class="nimg" style="background-image:url(${thImg(ct.k)})"></div><div><span>지금 적용 중</span><b>${ct.n}</b></div></div>
     <div class="sec"><b>테마 카테고리</b><span>원하는 분위기를 골라보세요</span></div>
     ${CATS.map(c => {
@@ -654,6 +711,17 @@ function renderShop() {
     }).join('')}
   </div></div>`;
 }
+function diaChip() { return `<span class="diac tap" data-act="diacharge">${DIA}<b class="num">${diaFmt(D.dia)}</b><u>+</u></span>`; }
+function buyTheme(k) { // 지금은 결제 없이 누르면 바로 구매 (다이아만 차감)
+  const p = priceOf(k), t = THEMES.find(x => x.k === k); if (!t || owns(k)) return;
+  if (D.dia < p) { toast(`다이아가 ${diaFmt(p - D.dia)}개 부족해요 · 위의 다이아를 눌러 충전(테스트)`); return; }
+  askConfirm(`${esc(t.n)} 구매하시겠습니까?`, `다이아 ${diaFmt(p)}개를 사용해요`, () => {
+    if (owns(k) || D.dia < p) return;
+    D.dia -= p; D.owned.push(k); save('구매 버튼'); renderKeep(); toast(`${t.n} 구매 완료 · 다이아 ${diaFmt(p)}개 사용`);
+  });
+}
+// 다시 그려도 보던 위치(스크롤) 그대로
+function renderKeep() { const sc = (screen.querySelector('.scroll') || {}).scrollTop || 0; render(); const n = screen.querySelector('.scroll'); if (n) n.scrollTop = sc; }
 function renderSoon() {
   const shop = R.tab === 'shop';
   if (shop) return renderShop();
@@ -674,13 +742,17 @@ const guardTaps = ms => { tapGuard = Math.max(tapGuard, Date.now() + ms); };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) guardTaps(800); });
 window.addEventListener('focus', () => guardTaps(800));
 screen.addEventListener('click', e => {
-  if (Date.now() < tapGuard && e.target.closest('[data-theme],[data-cat]')) return;
+  if (Date.now() < tapGuard && e.target.closest('[data-theme],[data-cat],[data-buy],[data-act="diacharge"]')) return;
+  const by = e.target.closest('[data-buy]');
+  if (by) { buyTheme(by.dataset.buy); return; }
+  const lp = e.target.closest('[data-lvp]');
+  if (lp) { D.lvPrev = +lp.dataset.lvp || 0; save(); render(); if (D.lvPrev) toast(`${D.lvPrev < 0 ? '쉬는 중' : '공부 중 Lv.' + D.lvPrev} 미리보기 · 실제를 누르면 돌아가요`); return; }
   const dm = e.target.closest('[data-dmode]');
   if (dm) { if (R.dmode !== dm.dataset.dmode) { R.dmode = dm.dataset.dmode; render(); } return; }
   const cb = e.target.closest('[data-cat]');
   if (cb) { R.shopCat = cb.dataset.cat; render(); screen.querySelector('.scroll') && (screen.querySelector('.scroll').scrollTop = 0); return; }
   const tb = e.target.closest('[data-theme]');
-  if (tb) { D.roomTheme = tb.dataset.theme; save(); render(); toast(curTheme().n + ' 테마를 적용했어요'); return; }
+  if (tb) { if (!owns(tb.dataset.theme)) return; D.roomTheme = tb.dataset.theme; save('테마 적용 버튼'); renderKeep(); toast(curTheme().n + ' 테마를 적용했어요'); return; }
   const el = e.target.closest('[data-act],[data-day],[data-mon],[data-play],[data-ck],[data-hck],[data-edit],[data-addtodo],[data-pick],[data-cta],[data-launch]');
   if (!el) return;
   const ds = el.dataset;
@@ -694,10 +766,11 @@ screen.addEventListener('click', e => {
     else if (a === 'today') openDay(todayKey());
     else if (a === 'back') { R.day = null; R.dmode = 'plan'; render(); }
     else if (a === 'shopback') { R.shopCat = null; render(); }
+    else if (a === 'diacharge') { D.dia += SHOP.testCharge; save('다이아 충전(테스트) 버튼'); renderKeep(); toast(`테스트 충전 · 다이아 ${diaFmt(SHOP.testCharge)}개`); }
     else if (a === 'vow') sheetVow();
     else if (a === 'lock') sheetLock();
     else if (a === 'addplan') sheetTodo(null);
-    else if (a === 'lvinfo') toast(roomLv() < 3 ? `공부 시간이 쌓이면 방이 자라요 · Lv.2 ${LVH[1]}시간, Lv.3 ${LVH[2]}시간` : '다 자란 방이에요 · 공부를 쉬면 친구가 잠들어요');
+    else if (a === 'lvinfo') toast(realLv() < 3 ? `공부 시간이 쌓이면 방이 자라요 · 공부를 멈추면 방도 쉬어요 · Lv.2 ${LVH[1]}시간, Lv.3 ${LVH[2]}시간` : '다 자란 방이에요');
     else if (a === 'roomtoggle') {
       if (D.running) stopTimer();
       else if (roomPick) { const [sid, tid] = roomPick.split('|'); startTimer(sid, tid || null); }
@@ -942,13 +1015,14 @@ function sheetProfile() {
     <div class="srow tap" id="pnick"><b>닉네임</b><span>${esc((D.me && D.me.name) || '정하지 않음')}</span>${PEN}</div>
     <div class="srow tap" id="psub"><b>테마 관리</b><span>${subs().length}개</span>${PEN}</div>
     ${window.Android && window.Android.lockInfo ? `<div class="srow tap" id="plock"><b>앱 잠금 · 허용 앱</b><span>${lockState().text}</span>${PEN}</div>` : ''}
-    <div class="srow"><b>앱 버전</b><span>0.1.28</span></div>
+    <div class="srow tap" id="verRow"><b>앱 버전</b><span>${APPV}</span></div>
     <div style="height:10px"></div>
     <div class="btns"><div class="btn red tap" id="reset" style="flex:1">기록 초기화</div><div class="btn tap" data-close>닫기</div></div>`);
   w.querySelector('#psub').onclick = () => sheetSubjects();
   w.querySelector('#pnick').onclick = () => sheetNick();
   w.querySelector('#pphoto').onclick = () => sheetPhoto();
   const pl = w.querySelector('#plock'); if (pl) pl.onclick = () => sheetLock();
+  w.querySelector('#verRow').onclick = () => sheetLog();
   const r = w.querySelector('#reset');
   r.onclick = () => askConfirm('모든 기록을 삭제하시겠습니까?', '삭제한 기록은 되돌릴 수 없어요', () => { localStorage.removeItem(KEY); D = defaults(); save(); closeSheet(); go('home'); toast('모든 기록을 지웠어요'); });
 }
@@ -1024,6 +1098,13 @@ function sheetLock() {
 }
 
 // ---------- 토스트 ----------
+function sheetLog() { // 다이아·테마가 언제, 무엇 때문에 바뀌었는지 (테스트용)
+  const f = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`; };
+  const nm = k => (THEMES.find(t => t.k === k) || { n: k }).n;
+  const bl = (D._boot || []).slice().reverse().map(b => `<li><small>${f(b.t)} · v${b.v} 시작</small>불러온 곳 ${b.src || '-'} · 다이아 ${diaFmt(b.dia)} · ${nm(b.th)}</li>`).join('');
+  const cl = (D._log || []).slice().reverse().map(c => `<li><small>${f(c.t)} · v${c.v} · ${esc(c.why || '알 수 없음')}</small>${c.dia[0] !== c.dia[1] ? `다이아 ${diaFmt(c.dia[0])} → ${diaFmt(c.dia[1])} ` : ''}${c.th[0] !== c.th[1] ? `테마 ${nm(c.th[0])} → ${nm(c.th[1])} ` : ''}${c.own ? '구매 목록 바뀜' : ''}</li>`).join('');
+  openSheet(`${title('변경 기록 (테스트용)')}<div class="lglist"><p>다이아·테마 변경</p><ul>${cl || '<li>아직 없어요</li>'}</ul><p>앱 시작</p><ul>${bl}</ul></div><div class="btns"><div class="btn tap" data-close style="flex:1">닫기</div></div>`);
+}
 let tt;
 function askConfirm(msg, sub, onYes) {
   const o = document.createElement('div'); o.className = 'cfm';
