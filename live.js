@@ -88,7 +88,7 @@ const sinceTxt = t => { const m = Math.max(1, Math.round((Date.now() - t) / 60e3
 function tileHtml(x) {
   const b = LB[x.id] && LB[x.id].until > Date.now() ? `<span class="bub">${LB[x.id].e}</span>` : '';
   const lab = x.st === 'on' ? esc(x.sub || '') : `오늘 ${hm(x.today)}`;
-  const bp = x.th === 'orb' ? 'center top' : 'center 30%';
+  const bp = isOrb(x.th) ? 'center 42%' : 'center 30%';
   return `<div class="ltile ${x.st}${x.me ? ' me tap' : ' tap'}" style="--img:url(${x.me ? myRoomImg(x.th) : roomImg(x.th)});background-position:${bp}" ${x.me ? '' : `data-lf="${x.id}"`}>${b}
     ${x.st === 'rest' ? `<div class="ov">${x.me ? '시작 전' : '쉬는 중'}</div>` : x.st === 'off' ? '<div class="ov">오프라인</div>' : ''}
     <div class="lb">${lAv(x.name, x.color, x.me)}<div class="x"><b>${x.me ? '나' : esc(x.name)}</b><small>${lab}</small></div>${x.st === 'on' ? `<em class="num" data-lt="${x.id}">${hms(x.session)}</em>` : ''}</div></div>`;

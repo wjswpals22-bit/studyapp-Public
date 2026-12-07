@@ -445,28 +445,9 @@ input,textarea{user-select:text;-webkit-user-select:text}
 .dmain .addsub{position:sticky;bottom:0;z-index:2}
 /* ===== v0.1.11: 집중 오브(orb) ===== */
 .thb b u.new{text-decoration:none;font-size:9.5px;font-weight:800;color:#fff;background:#E5574A;border-radius:6px;padding:1px 5px;margin-left:6px;vertical-align:2px;letter-spacing:.3px}
-.rt-orb .room .art{background-image:url(img/orb_tall.jpg);background-position:center top}.rt-orb .banner{background-image:url(img/orb_wide.jpg)}
-.rt-orb .room{background:#EEE8DE;color:#1B1A19}
-.rt-orb .room .head .tt{color:#1B1A19!important}
-.rt-orb .room .av{background:rgba(27,26,25,.14)}
 /* 기차: 승차권 같은 타이머 (바다색) */
 /* 오브: 빛과 타이포만 */
-.rt-orb .room .art:after{content:"DEEP FOCUS";position:absolute;left:0;right:0;top:66px;text-align:center;font-size:10px;letter-spacing:2.6px;color:#8C8378;font-weight:600}
-.rt-orb .timer{background:none;border:none;backdrop-filter:none;-webkit-backdrop-filter:none;text-align:center;bottom:20px;color:#1B1A19}
-.rt-orb .timer .rowx{flex-direction:column;gap:14px}
-.rt-orb .timer .sub{color:#5E574F;font-weight:600}
-.rt-orb .timer .t{font-size:58px;font-weight:200;letter-spacing:-2px;line-height:1;margin-top:8px;color:#1B1A19}
-.rt-orb .pp{width:62px;height:62px;background:#1B1A19;color:#fff}
-.rt-orb .chipsd{justify-content:center;flex-wrap:wrap}
-.rt-orb .chipsd span{background:rgba(27,26,25,.06);color:#5E574F}
-.rt-orb .chipsd span.on{background:#1B1A19;color:#fff;box-shadow:none}
 /* 홈 시간 카드 */
-.rt-orb{--hg:#EEE8DE;--hs:rgba(27,26,25,.25);--glow:rgba(247,179,122,.55);--ring:#E98A6E;--track:rgba(27,26,25,.08);--live:#E98A6E;--live2:rgba(233,138,110,.2);--ctab:rgba(255,255,255,.75);--ctat:#1B1A19;--acc:#1B1A19;--sub:#8C8378;--sep:rgba(27,26,25,.1);--ddb:rgba(27,26,25,.07)}
-.rt-orb .hero{color:#1B1A19;background:radial-gradient(circle at 88% 22%,rgba(255,230,184,.95) 0,rgba(247,179,122,.75) 14%,rgba(238,139,120,.35) 28%,rgba(238,139,120,0) 44%),#EEE8DE}
-.rt-orb .hero:after{box-shadow:inset 0 0 0 1px rgba(27,26,25,.05)}
-.rt-orb .hero .t{font-weight:200;letter-spacing:-1.6px;font-size:42px}
-.rt-orb .hero .g b,.rt-orb .foot b,.rt-orb .dd{color:#1B1A19}
-.rt-orb .ring .rc{color:#1B1A19}
 /* v0.1.13 상점 카테고리 */
 .shop .shh{justify-content:flex-start;gap:6px}
 .shop .shh .tt{flex:1}
@@ -549,11 +530,9 @@ input,textarea{user-select:text;-webkit-user-select:text}
 .lkln svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2;flex:none}
 .lkln span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lkln b{font-weight:500;font-size:14px;line-height:1}
-.rt-orb .lkln{border-top-color:rgba(27,26,25,.1)}
 .lkapps{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:10px -4px 0;padding:0 4px}
 .lkapps::-webkit-scrollbar{display:none}
 .lkapps span{flex:none;display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:5px 10px 5px 5px;border-radius:999px;background:rgba(255,255,255,.1)}
-.rt-orb .lkapps span{background:rgba(27,26,25,.06)}
 .lkapps img{width:22px;height:22px;border-radius:6px}
 .lkp{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;background:#F7F8FA;margin-bottom:8px}
 .lkp div{flex:1;min-width:0}
@@ -738,7 +717,7 @@ input,textarea{user-select:text;-webkit-user-select:text}
 
 /* 달력: 그날 공부한 시간만큼 칸이 진해짐 */
 .cd{position:relative}
-.cd.lv1::before,.cd.lv2::before,.cd.lv3::before,.cd.lv4::before{content:'';position:absolute;inset:1px 1px 0;border-radius:6px;background:var(--tdbg,#1F2A44);pointer-events:none}
+.cd.lv1::before,.cd.lv2::before,.cd.lv3::before,.cd.lv4::before{content:'';position:absolute;inset:1px 1px 0;border-radius:6px;background:var(--lvbg,var(--tdbg,#1F2A44));pointer-events:none}
 .cd.lv1::before{opacity:.05}.cd.lv2::before{opacity:.1}.cd.lv3::before{opacity:.16}.cd.lv4::before{opacity:.24}
 .cd>*{position:relative}
 
@@ -872,3 +851,53 @@ input,textarea{user-select:text;-webkit-user-select:text}
 .dsn u{display:inline-block;vertical-align:2px;margin-left:6px;text-decoration:none;font-size:10px;font-weight:700;color:#fff;background:#3E8FC9;border-radius:6px;padding:1px 6px;line-height:14px}
 .dsw{flex:none;height:34px;padding:0 12px;border-radius:10px;background:#1F2A44;color:#fff;font-size:14px;font-weight:700;display:flex;align-items:center}
 .dsnote{margin:12px 0 4px;text-align:center;font-size:12px;color:#8B95A1}
+
+/* ===== v0.1.37: 집중 오브 컬렉션 (색은 orbs.js의 orbCss) ===== */
+.of .room .art{background:none!important}
+.of .room .art svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.of .timer{background:none;border:none;backdrop-filter:none;-webkit-backdrop-filter:none;text-align:center;bottom:20px}
+.of .timer .rowx{flex-direction:column;gap:14px}
+.of .timer .sub{font-weight:600}
+.of .timer .t{font-size:58px;font-weight:200;letter-spacing:-2px;line-height:1;margin-top:8px}
+.of .pp{width:62px;height:62px}
+.of .chipsd{justify-content:center;flex-wrap:wrap}
+.of .room.tgr .timer{background:none}
+#app.of .hero{isolation:isolate}
+#app.of .hero:before{display:none}
+.horb{position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:inherit;overflow:hidden}
+.horb svg{width:100%;height:100%;display:block}
+.of .hero .t{font-weight:200;letter-spacing:-1.6px;font-size:42px}
+/* 플래너·다이어리 기본형 보기 (테마 | 기본) */
+.plsw{margin-left:auto;margin-right:10px;display:flex;background:#E5E8EB;border-radius:999px;padding:3px;gap:2px;flex:none}
+.plsw span{font-size:12px;font-weight:700;color:#6B7684;padding:5px 10px;border-radius:999px;line-height:1.2}
+.plsw span.on{background:#fff;color:#191F28;box-shadow:0 1px 3px rgba(20,28,48,.12)}
+.psegrow{display:flex;align-items:center;gap:8px;flex:none;margin-bottom:8px}
+.psegrow .pseg{flex:1;margin-bottom:0}
+.psegrow .plsw{margin:0;padding:3px;height:36px;align-items:center;border-radius:12px}
+.psegrow .plsw span{border-radius:9px;padding:0 9px;line-height:30px}
+.dmode .psegrow{margin-top:12px}
+.dmode .psegrow .pseg{margin-top:0}
+
+/* ===== v0.1.38: 공부 중일 때만 오브가 움직임 (주기는 모두 120초의 약수 → --ph로 다시 그려도 이어짐) ===== */
+.of .room .art svg g,.of .room .art svg circle{transform-box:view-box}
+.room.run .art [class^=ob-]{animation-delay:calc(var(--ph,0) * -1ms)!important;animation-iteration-count:infinite;animation-timing-function:ease-in-out}
+.room.run .art .ob-br{animation-name:obBr;animation-duration:6s}
+.room.run .art .ob-br2{animation-name:obBr2;animation-duration:8s}
+.room.run .art .ob-sp{animation-name:obSp;animation-duration:20s;animation-timing-function:linear}
+.room.run .art .ob-rt{animation-name:obSp;animation-duration:60s;animation-timing-function:linear}
+.room.run .art .ob-pu{animation-name:obPu;animation-duration:6s}
+.room.run .art .ob-sw{animation-name:obSw;animation-duration:12s}
+.room.run .art .ob-tw{animation-name:obTw;animation-duration:4s}
+.room.run .art .ob-tw2{animation-name:obTw;animation-duration:5s;animation-direction:reverse}
+.room.run .art .ob-fl{animation-name:obFl;animation-duration:10s}
+.room.run .art .ob-sh{animation-name:obSh;animation-duration:3s}
+.art .sat.off{opacity:0}
+.hid .art *{animation-play-state:paused!important}
+@keyframes obBr{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
+@keyframes obBr2{0%,100%{transform:scale(1)}50%{transform:scale(1.035)}}
+@keyframes obSp{to{transform:rotate(360deg)}}
+@keyframes obPu{0%,100%{opacity:.75}50%{opacity:1}}
+@keyframes obSw{0%,100%{transform:translateX(0);opacity:.85}50%{transform:translateX(18px);opacity:1}}
+@keyframes obTw{0%,100%{opacity:1}50%{opacity:.35}}
+@keyframes obFl{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@keyframes obSh{0%,100%{transform:scaleX(1);opacity:1}50%{transform:scaleX(.82);opacity:.7}}

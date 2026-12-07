@@ -1,4 +1,5 @@
 'use strict';
+document.head.insertAdjacentHTML('beforeend', `<style>${orbCss()}</style>`);
 /* =========================================================
    공부어플 — 홈 / 플래너 / 스터디룸 / 상점 / 커뮤니티
    모든 데이터는 기기 안(localStorage)에 저장됨
@@ -27,7 +28,7 @@ try {
 if (!D) { D = defaults(); window._src = '처음 시작'; }
 if (D.roomTheme === 'train') D.roomTheme = 'lofi'; // 기차 테마 삭제 (v0.1.24) → 기록은 그대로, 테마만 로파이로
 // 다이아·구매·적용 테마가 바뀔 때마다 기록 (원인 추적용, 내 정보의 앱 버전 줄을 누르면 보임)
-const APPV = '0.1.36';
+const APPV = '0.1.39';
 let _snap = null;
 const snapOf = () => ({ dia: D.dia, th: D.roomTheme || 'lofi', own: (D.owned || []).join(',') });
 function logChange(why) {
@@ -209,13 +210,13 @@ const THEMES = [
   { k: 'forest', n: '숲속 오두막', d: '반딧불이 숲과 안경 쓴 곰', bg: '#3E2C22', light: false },
   { k: 'sea', n: '바닷가 공부방', d: '햇살 좋은 바다와 수달', bg: '#E4EFF1', light: true },
   { k: 'snow', n: '눈 오는 밤', d: '눈 덮인 마을과 펭귄', bg: '#1B2438', light: false },
-  { k: 'orb', n: '집중 오브', d: '공부할수록 커지는 빛, 군더더기 없는 집중', bg: '#EEE8DE', light: true },
+  ...ORBS.map(o => ({ k: o.k, n: o.n, d: o.d, bg: o.bg, light: !o.dark, isNew: o.k === 'orb' ? 0 : 1 })),
   ...DESK.map(t => ({ k: t.k, n: t.n, d: t.d, bg: t.bg, light: !t.dark && !t.rdark, isNew: 1 }))
 ];
 const CATS = [
+  { k: 'focus', n: '집중 오브', d: '그림 없이 빛 하나, 공부한 만큼 자라요', tone: '#EEE8DE', ink: '#6B5E4E', ks: ORBK },
   { k: 'desk', n: '데스크 컬렉션', d: '내 방 책상부터 마법학교·우주까지', tone: '#F1E6D6', ink: '#7A5A3A', ks: DESK.map(t => t.k) },
   { k: 'animal', n: '동물', d: '귀여운 친구들과 함께 공부해요', tone: '#F6E7D8', ink: '#8A5A3C', ks: ['lofi', 'cherry', 'forest', 'sea', 'snow'] },
-  { k: 'focus', n: '집중', d: '장식은 덜고 공부에만 몰입해요', tone: '#EEE8DE', ink: '#6B5E4E', ks: ['orb'] }
 ];
 // ---------- 다이아 (상점 재화) ----------
 // 가격표는 여기 한 곳에서만 바꾸면 됨 (0 = 무료)
@@ -223,19 +224,19 @@ const SHOP = {
   start: 3000,      // 처음 받는 다이아 (테스트용)
   testCharge: 1000, // (예전) 테스트 충전량 — 지금은 다이아 상점(packs) 사용
   // 다이아 상점: n개 + 보너스 b개, 가격(원). 아직 결제 없음 → 누르면 바로 지급
-  packs: [
-    { n: 100, b: 0, won: 1200 },
-    { n: 500, b: 50, won: 5900 },
-    { n: 1000, b: 150, won: 11000, tag: '인기' },
-    { n: 2000, b: 400, won: 22000 },
-    { n: 5000, b: 1200, won: 55000 },
-    { n: 10000, b: 3000, won: 99000, tag: '최고 혜택' }
+  packs: [ // 3,000원 = 테마 1개(최대 1,000개), 5,000원 = 테마 2개
+    { n: 300, b: 0, won: 1200 },
+    { n: 1000, b: 0, won: 3000, tag: '인기' },
+    { n: 1700, b: 300, won: 5000 },
+    { n: 3400, b: 1100, won: 10000 },
+    { n: 7000, b: 3000, won: 20000, tag: '최고 혜택' }
   ],
   price: {
     lofi: 0, orb: 0,
+    aurora: 700, ink: 700, moon: 800, sunrise: 900, orbit: 1000,
     cherry: 300, forest: 400, sea: 400, snow: 500,
     dok: 600, white: 800, green: 800, myroom: 900, black: 900,
-    magic: 1500, sky: 1500, deep: 1800, space: 2000
+    magic: 1000, sky: 1000, deep: 1000, space: 1000
   }
 };
 const DIA = '<svg class="dia" viewBox="0 0 24 24"><path d="M7 4h10l4 5-9 11L3 9z" fill="#7FC8F2"/><path d="M3 9h18M9 4l3 5 3-5M12 9v11M7.5 9 12 20l4.5-11" fill="none" stroke="#3E8FC9" stroke-width="1.2" stroke-linejoin="round"/></svg>';
@@ -251,7 +252,7 @@ const roomImg = k => `img/${k}_tall.jpg`;
 // 공부할수록 자라는 방: 누적 공부시간(테마와 무관한 기록)으로 단계가 정해짐
 // 방 단계 (v0.1.31): 모든 테마(오브 제외) = 쉬는 중 + 공부 중 Lv.1/2/3. 단계는 누적 공부시간(테마와 무관한 기록)
 const ANIMAL = ['lofi', 'cherry', 'forest', 'sea', 'snow'], LVH = [0, 10, 40];
-const grows = k => k !== 'orb';
+const grows = k => !isOrb(k);
 function totalStudySec() { return allSessions().reduce((a, r) => a + Math.max(0, r.e - r.s), 0) / 1000; }
 function realLv() { const h = totalStudySec() / 3600; return h >= LVH[2] ? 3 : h >= LVH[1] ? 2 : 1; }
 // 그림 이름: st = 'rest' | 1 | 2 | 3. 동물 쉬는 중 = 누워 쉬는 그림(_idle), 책상 Lv.2 = 원래 그림(_tall)
@@ -279,6 +280,13 @@ function lvChip() {
   return `<div class="rlv tap" data-act="lvinfo"><b>방 Lv.${lv}</b><span>${nx}</span><i style="width:${lv < 3 ? Math.min(100, (h - LVH[lv - 1]) / (LVH[lv] - LVH[lv - 1]) * 100) : 100}%"></i></div>${lvPick()}`;
 }
 const curTheme = () => THEMES.find(t => t.k === D.roomTheme) || THEMES[0];
+// 플래너·다이어리 디자인: 오브 테마 = 항상 기본형, 다른 테마도 '기본'으로 바꿔 볼 수 있음 (D.plBasic)
+const plForced = () => isOrb(curTheme().k);
+const plKey = () => plForced() || D.plBasic ? 'basic' : curTheme().k;
+function plSwitch() {
+  if (plForced()) return '';
+  return `<div class="plsw tap" data-act="plbasic"><span class="${D.plBasic ? '' : 'on'}">테마</span><span class="${D.plBasic ? 'on' : ''}">기본</span></div>`;
+}
 
 // ---------- 라우팅 ----------
 const R = { tab: 'home', day: null, shopCat: null, dmode: 'plan', calY: new Date().getFullYear(), calM: new Date().getMonth() };
@@ -294,6 +302,7 @@ function render() {
   document.querySelector('meta[name=theme-color]').content = dark ? th.bg : '#F2F4F6';
   $('#app').classList.toggle('dk', dark);
   $('#app').className = $('#app').className.replace(/\brt-\w+/g, '').trim() + ' rt-' + th.k;
+  $('#app').classList.toggle('of', isOrb(th.k));
   if (R.tab === 'home') renderHome();
   else if (R.tab === 'planner') R.day ? renderDay() : renderCal();
   else if (R.tab === 'room') renderRoom();
@@ -345,6 +354,9 @@ function renderHome() {
       return `<div class="srw chk${t.done ? ' done' : ''}"><div class="mid"><div class="tp"><span class="nm"><i class="dot" style="background:${s.c}"></i>${esc(s.name)}</span></div><div class="td">${esc(t.t)}</div></div><div class="cb tap" data-hck="${t.id}">${t.done ? CK : ''}</div></div>`;
     }).join('')}</div>
   </div></div>`;
+  const hr = screen.querySelector('.hero');
+  if (hr && isOrb(curTheme().k)) { const rg = hr.querySelector('.ring').getBoundingClientRect(), hb = hr.getBoundingClientRect();
+    hr.insertAdjacentHTML('afterbegin', `<div class="horb">${orbSvg(curTheme().k, hb.width, hb.height, orbG(), { mode: 'hero', cx: rg.left - hb.left + rg.width / 2, cy: rg.top - hb.top + rg.height / 2, r: rg.width * .62 })}</div>`); }
 }
 function tickHome() {
   const tk = todayKey(); const t = $('#heroT'); if (!t) return;
@@ -374,9 +386,9 @@ function renderCal() {
     h += `<div class="${cls}" data-day="${k}"><b class="num">${d}</b>${L.slice(0, 4).map(t => `<span class="ctg${t.done ? ' ok' : ''}${k < tk ? ' past' : ''}"><i style="background:${t.c}"></i>${esc(t.text)}</span>`).join('')}${L.length > 4 ? `<div class="more">+${L.length - 4}</div>` : ''}</div>`;
   }
   screen.innerHTML = `<div class="scroll cal" style="overflow:hidden"><div class="wrap">
-    <div class="head"><span class="tt">플래너</span><div class="av tap" data-act="profile">${AV}</div></div>
+    <div class="head"><span class="tt">플래너</span>${plSwitch()}<div class="av tap" data-act="profile">${AV}</div></div>
     <div class="card plc">
-      <div class="band"><div class="mon">${TM[curTheme().k] && TM[curTheme().k].sign ? `<div class="sign"><b>${y}년 ${m + 1}월</b></div>` : `<div>${TM[curTheme().k] && TM[curTheme().k].kick ? `<small>${TM[curTheme().k].kick.replace('OCT', ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'][m])}</small>` : ''}<b>${y}년 ${m + 1}월</b></div>`}<div class="ar"><i class="tap" data-mon="-1"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></i><i class="tap" data-mon="1"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></i></div></div></div>
+      <div class="band"><div class="mon">${TM[plKey()] && TM[plKey()].sign ? `<div class="sign"><b>${y}년 ${m + 1}월</b></div>` : `<div>${TM[plKey()] && TM[plKey()].kick ? `<small>${TM[plKey()].kick.replace('OCT', ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'][m])}</small>` : ''}<b>${y}년 ${m + 1}월</b></div>`}<div class="ar"><i class="tap" data-mon="-1"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></i><i class="tap" data-mon="1"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></i></div></div></div>
       <div class="pbody"><div class="wk">${WD.map(w => `<span>${w}</span>`).join('')}</div>
       <div class="cgrid" style="grid-template-rows:repeat(${rows},1fr)">${h}</div></div>
     </div></div></div>`;
@@ -470,6 +482,17 @@ DESK.forEach(t => {
   DV[t.k] = { '--sgbg': d ? t.p0 : hexA(tx, .06), '--sgon': a, '--sgtx': d ? t.p0 : '#fff', '--sgoff': hexA(tx, .78), '--pp': d ? t.p1 : '#FFFFFF', '--pl': hexA(tx, .08), '--pm': hexA(a, .4), '--hole': '#F2F4F6',
     '--ink': tx, '--ink2': hexA(tx, .5), '--hl': a, '--chip': hexA(tx, .06), '--chipon': d ? 'rgba(255,255,255,.16)' : '#fff', '--tape': `repeating-linear-gradient(45deg,${hexA(a, .75)} 0 5px,${hexA(a, .45)} 5px 10px)`, '--tbbg': d ? t.p0 : '#fff', '--tbtx': hexA(tx, .55), '--tbon': a };
 });
+// 기본형 플래너·다이어리: 하얀 카드, 군더더기 없이 (오브 테마 + '기본' 보기)
+TM.basic = { grain: 0, c: [], kick: 'MONTHLY · OCT',
+  v: { '--bbg': '#FFFFFF', '--hbg': '#FFFFFF', '--tx': '#191F28', '--mu': '#8B95A1', '--ln': '#F2F4F6', '--tg': '#F4F5F7', '--tt': '#4E5968', '--tgsh': 'none',
+    '--sun': '#F04452', '--sat': '#3182F6', '--kick': '#B0B8C1', '--mtx': '#191F28', '--abg': '#F2F4F6', '--ash': 'none', '--aic': '#4E5968',
+    '--tdbg': '#1F2A44', '--lvbg': '#3182F6', '--tdtx': '#fff', '--tdsh': 'none', '--acc': '#1F2A44', '--hmu': '#8B95A1', '--wtx': '#191F28', '--gbg': '#F7F8FA', '--gtx': '#191F28', '--gmu': '#8B95A1', '--gnum': '#1F2A44', '--gsh': 'none',
+    '--ddbg': '#fff', '--ddtx': '#1F2A44', '--ddsh': '0 0 0 1px #E5E8EB', '--ckb': '#D1D6DB', '--ckbg': '#fff', '--ckm': '#fff',
+    '--btx': '#fff', '--bbtn': '#1F2A44', '--bsh': 'none', '--tln': '#EEF0F3', '--tln2': '#F6F7F9', '--tgbg': '#fff',
+    '--sh': '0 1px 2px rgba(20,28,48,.03),0 6px 18px rgba(20,28,48,.04)', '--grain': '0' },
+  band: () => '', body: () => '', hero: () => '', hpt: '14px' };
+DV.basic = { '--sgbg': '#E5E8EB', '--sgon': '#FFFFFF', '--sgtx': '#191F28', '--sgoff': '#6B7684', '--pp': '#FFFFFF', '--pl': '#EEF0F3', '--pm': 'rgba(240,68,82,.22)', '--hole': '#F2F4F6',
+  '--ink': '#191F28', '--ink2': '#8B95A1', '--hl': '#3182F6', '--chip': '#F2F4F6', '--chipon': '#fff', '--tape': 'repeating-linear-gradient(45deg,#C9D3E0 0 5px,#E3E8EF 5px 10px)', '--tbbg': '#1F2A44', '--tbtx': 'rgba(255,255,255,.55)', '--tbon': '#fff' };
 const SV = (w, h, b) => `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${b}</svg>`;
 const DSTK={
 lofi:{img:'v2',cap:'비 오는 밤 공부방',s:[
@@ -495,7 +518,7 @@ snow:{img:'snow',cap:'눈 오는 밤',s:[
 };
 const STICKERS = Object.values(DSTK).flatMap(o => o.s.map(x => x[0]));
 const TAPES = [...new Set(Object.values(DV).map(v => v['--tape']))];
-function plVars(el) { const th = TM[curTheme().k] || TM.lofi; for (const k in th.v) el.style.setProperty(k, th.v[k]); const dv = DV[curTheme().k] || DV.lofi; for (const k in dv) el.style.setProperty(k, dv[k]); el.classList.toggle('plgrain', !!th.grain); return th; }
+function plVars(el) { const th = TM[plKey()] || TM.lofi; for (const k in th.v) el.style.setProperty(k, th.v[k]); const dv = DV[plKey()] || DV.lofi; for (const k in dv) el.style.setProperty(k, dv[k]); el.classList.toggle('plgrain', !!th.grain); return th; }
 const plSvg = (w, h, inner, cls = '') => `<svg class="${cls}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${inner}</svg>`;
 function plDeco(el, fn, cls) { if (!el) return; const r = el.getBoundingClientRect(); W = Math.round(r.width) || 336; const h = Math.round(r.height) || 88; el.insertAdjacentHTML('afterbegin', plSvg(W, h, fn(h), cls || 'pbg')); }
 
@@ -513,7 +536,7 @@ function renderDay() {
   const vow = D.vows[k], gm = goalMin(k);
   screen.innerHTML = `<div class="scroll day" style="overflow:hidden"><div class="wrap">
     <div class="dh"><svg class="tap" data-act="back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><b>${dt.getMonth() + 1}월 ${dt.getDate()}일 ${WD[dt.getDay()]}요일</b><span class="tap" data-act="dday">${dd ? esc(dd.name) + ' ' + ddayText(dd.date, k) : 'D-day 설정'}</span></div>
-    <div class="card phero" style="--hpt:${(TM[curTheme().k] || {}).hpt || '14px'}"><div class="week">${[0, 1, 2, 3, 4, 5, 6].map(i => { const x = addDays(sun, i), xk = dkey(x); return `<div class="tap${xk === k ? ' on' : ''}" data-day="${xk}">${WD[i]}<b class="num">${x.getDate()}</b><i style="${(D.plans[xk] || []).length || xk === k ? '' : 'visibility:hidden'}"></i></div>`; }).join('')}</div>
+    <div class="card phero" style="--hpt:${(TM[plKey()] || {}).hpt || '14px'}"><div class="week">${[0, 1, 2, 3, 4, 5, 6].map(i => { const x = addDays(sun, i), xk = dkey(x); return `<div class="tap${xk === k ? ' on' : ''}" data-day="${xk}">${WD[i]}<b class="num">${x.getDate()}</b><i style="${(D.plans[xk] || []).length || xk === k ? '' : 'visibility:hidden'}"></i></div>`; }).join('')}</div>
     <div class="goal">
       <div class="q tap" data-act="vow"><small>오늘의 다짐</small><p class="${vow && vow.text ? '' : 'ph'}">${vow && vow.text ? esc(vow.text) : '한 줄 다짐을 적어보세요'}</p></div>
       <div class="tm"><small>공부시간</small><b class="num" id="dayT">${hm(studiedSec(k))}<span>${gm ? ' / ' + Math.round(gm / 6) / 10 + 'h' : ''}</span></b></div>
@@ -537,7 +560,7 @@ function renderDay() {
 // =========================================================
 //  플래너 — 다이어리 (날짜별 저장)
 // =========================================================
-const segHtml = () => `<div class="pseg"><div class="tap${R.dmode === 'diary' ? '' : ' on'}" data-dmode="plan"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h9"/></svg>플래너</div><div class="tap${R.dmode === 'diary' ? ' on' : ''}" data-dmode="diary"><svg viewBox="0 0 24 24"><path d="M6 3.5h10.5a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6zM6 3.5v17M9.5 8h5.5M9.5 11.5h5.5"/></svg>다이어리</div></div>`;
+const segHtml = () => `<div class="psegrow"><div class="pseg"><div class="tap${R.dmode === 'diary' ? '' : ' on'}" data-dmode="plan"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h9"/></svg>플래너</div><div class="tap${R.dmode === 'diary' ? ' on' : ''}" data-dmode="diary"><svg viewBox="0 0 24 24"><path d="M6 3.5h10.5a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6zM6 3.5v17M9.5 8h5.5M9.5 11.5h5.5"/></svg>다이어리</div></div>${plSwitch()}</div>`;
 const DW = ['☀️', '☁️', '🌧️'], DM = ['🙂', '😐', '😢'];
 const PENS = [['기본', ''], ['검정', '#2B2B2B'], ['파랑', '#2F6FB8'], ['빨강', '#D9534F'], ['초록', '#3E8E5E'], ['보라', '#7A5BC7']];
 const PAPERS = [['line', '줄노트'], ['grid', '모눈'], ['dot', '도트'], ['plain', '무지']];
@@ -667,7 +690,7 @@ function renderRoom() {
   const po = opts.find(o => o.key === roomPick);
   const oc = screen.querySelector('.room .chipsd'), keepX = oc ? oc.scrollLeft : 0; // 할 일 칩 가로 스크롤 위치 유지
   const rk = curTheme().k;
-  screen.innerHTML = `<div class="scroll room" style="overflow:hidden"><div class="art" style="background-image:url(${myRoomImg(rk)})"></div>${lvChip()}
+  screen.innerHTML = `<div class="scroll room${D.running ? ' run' : ''}" style="overflow:hidden"><div class="art"${isOrb(rk) ? '' : ` style="background-image:url(${myRoomImg(rk)})"`}></div>${lvChip()}
     <div class="head"><span class="tt" style="color:#fff">스터디룸</span><div class="rvt">${[['me', '내 방'], ['group', '같이']].map(([k, n]) => `<span class="tap${(D.roomView || 'group') === k ? ' on' : ''}" data-rv="${k}">${n}</span>`).join('')}</div><div class="av tap" data-act="profile">${AV}</div></div>
     <div class="timer">
       ${D.running ? '' : `<div class="chipsd">${opts.map(o => `<span class="tap${o.key === roomPick ? ' on' : ''}" data-pick="${o.key}" style="--c:${o.s.c}"><i></i>${esc(o.label)}</span>`).join('') || '<span class="tap" data-act="newsub">+ 테마 추가</span>'}</div>`}
@@ -679,10 +702,25 @@ function renderRoom() {
     </div></div>`;
   const nc = screen.querySelector('.room .chipsd');
   if (nc) { nc.scrollLeft = keepX; const on = nc.querySelector('.on'); if (on) { const l = on.offsetLeft - nc.offsetLeft, r = l + on.offsetWidth; if (l < nc.scrollLeft) nc.scrollLeft = l - 8; else if (r > nc.scrollLeft + nc.clientWidth) nc.scrollLeft = r - nc.clientWidth + 8; } }
+  drawOrbRoom();
   if (window.roomTogether) roomTogether();
+}
+// 오브: 오늘 목표(없으면 3시간) 대비 공부한 만큼 자람
+function orbG() { const tk = todayKey(), gm = goalMin(tk) || 180; return Math.min(1, studiedSec(tk) / (gm * 60)); }
+function doneToday() { return dayTodos(todayKey()).filter(x => x.t.done).length; }
+let _orbAt = 0;
+function drawOrbRoom() {
+  const k = curTheme().k, art = screen.querySelector('.room .art'); if (!art || !isOrb(k)) return;
+  const w = art.clientWidth, h = art.clientHeight; if (!w || !h) return;
+  const tm = screen.querySelector('.room .timer'), top = 64, bot = tm ? tm.offsetTop - 12 : h * .62;
+  const rmax = Math.max(60, Math.min(w * .38, (bot - top) / 2 - 44)), cy = (top + bot) / 2 - 4;
+  art.innerHTML = orbSvg(k, w, h, orbG(), { done: doneToday(), cy, rmax, kickY: Math.max(84, cy - rmax * 1.06 - 18), capY: cy + rmax * 1.06 + 26 });
+  _orbAt = Date.now();
+  orbAnim();
 }
 function tickRoom() {
   if (!D.running) return;
+  if (Date.now() - _orbAt > 30000) drawOrbRoom();
   const t = $('#rmT'); if (t) t.textContent = hms((Date.now() - D.running.start) / 1000);
   const tot = $('#rmTot'); if (tot) tot.textContent = hms(studiedSec(todayKey()));
   const nw = $('#rmNow'); if (nw) nw.textContent = hms((Date.now() - D.running.start) / 1000);
@@ -701,7 +739,7 @@ function renderShop() {
     screen.innerHTML = `<div class="scroll soon shop"><div class="wrap">
       <div class="head shh" style="padding:0 4px"><button class="bk tap" data-act="shopback">${BK}</button><span class="tt">${cat.n} 테마</span>${diaChip()}<div class="av tap" data-act="profile">${AV}</div></div>
       <div class="cathero" style="--tone:${cat.tone};--ink:${cat.ink}"><b>${cat.n}</b><span>${cat.d}</span><em>${list.length}개 테마</em></div>
-      <div class="thgrid">${list.map(t => `<div class="thc${t.k === cur ? ' on' : ''}"><div class="thimg" style="background-image:url(${roomImg(t.k)})${t.k === 'orb' ? ';background-position:center top' : ''}">${t.isNew ? '<u class="new">NEW</u>' : ''}</div>
+      <div class="thgrid">${list.map(t => `<div class="thc${t.k === cur ? ' on' : ''}"><div class="thimg" style="background-image:url(${roomImg(t.k)})${isOrb(t.k) ? ';background-position:center top' : ''}">${t.isNew ? '<u class="new">NEW</u>' : ''}</div>
         <div class="thb"><div><b>${t.n}</b>${owns(t.k) ? `<i class="price">${priceOf(t.k) ? '보유 중' : '무료'}</i>` : `<i class="price dp">${DIA}${diaFmt(priceOf(t.k))}</i>`}</div>${t.k === cur ? '<em>적용 중</em>' : owns(t.k) ? `<button class="tap" data-theme="${t.k}">적용하기</button>` : `<button class="tap buy" data-buy="${t.k}">구매하기</button>`}</div></div>`).join('')}</div>
     </div></div>`;
     return;
@@ -709,13 +747,13 @@ function renderShop() {
   const ct = curTheme();
   screen.innerHTML = `<div class="scroll soon shop"><div class="wrap">
     <div class="head shh" style="padding:0 4px"><span class="tt">상점</span>${diaChip()}<div class="av tap" data-act="profile">${AV}</div></div>
-    <div class="nowth"><div class="nimg" style="background-image:url(${thImg(ct.k)})"></div><div><span>지금 적용 중</span><b>${ct.n}</b></div></div>
+    <div class="nowth"><div class="nimg" style="background-image:url(${isOrb(ct.k) ? roomImg(ct.k) : thImg(ct.k)})${isOrb(ct.k) ? ';background-position:center 40%' : ''}"></div><div><span>지금 적용 중</span><b>${ct.n}</b></div></div>
     <div class="sec"><b>테마 카테고리</b><span>원하는 분위기를 골라보세요</span></div>
     ${CATS.map(c => {
       const ts = c.ks.map(k => THEMES.find(t => t.k === k));
       const has = c.ks.includes(ct.k), nw = ts.some(t => t.isNew);
       return `<div class="catc tap" data-cat="${c.k}" style="--tone:${c.tone};--ink:${c.ink}">
-        <div class="ccov n${Math.min(ts.length, 5)}">${ts.map(t => `<i style="background-image:url(${thImg(t.k)})"></i>`).join('')}</div>
+        <div class="ccov n${Math.min(ts.length, 5)}">${ts.map(t => `<i style="background-image:url(${isOrb(t.k) ? roomImg(t.k) : thImg(t.k)})${isOrb(t.k) ? ';background-position:center 40%' : ''}"></i>`).join('')}</div>
         <div class="cb"><div><b>${c.n}${nw ? '<u class="new">NEW</u>' : ''}</b><span>${c.d}</span></div><div class="cr"><em>${ts.length}개${has ? ' · 적용 중' : ''}</em><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></div></div></div>`;
     }).join('')}
   </div></div>`;
@@ -786,6 +824,7 @@ screen.addEventListener('click', e => {
   if (ds.act) {
     const a = ds.act;
     if (a === 'room') go('room');
+    else if (a === 'plbasic') { D.plBasic = !D.plBasic; save(); render(); toast(D.plBasic ? '플래너·다이어리를 기본 디자인으로 봐요' : '플래너·다이어리에 테마를 적용했어요'); }
     else if (a === 'profile') sheetProfile();
     else if (a === 'dday') sheetDday();
     else if (a === 'subjects') sheetSubjects();
