@@ -28,7 +28,7 @@ try {
 if (!D) { D = defaults(); window._src = '처음 시작'; }
 if (D.roomTheme === 'train') D.roomTheme = 'lofi'; // 기차 테마 삭제 (v0.1.24) → 기록은 그대로, 테마만 로파이로
 // 다이아·구매·적용 테마가 바뀔 때마다 기록 (원인 추적용, 내 정보의 앱 버전 줄을 누르면 보임)
-const APPV = '0.2.8';
+const APPV = '0.2.9';
 let _snap = null;
 const snapOf = () => ({ dia: D.dia, th: D.roomTheme || 'lofi', own: (D.owned || []).join(',') });
 function logChange(why) {
@@ -794,7 +794,14 @@ function renderRoom() {
   if (window.roomTogether) roomTogether();
 }
 // 오브: 오늘 목표(없으면 3시간) 대비 공부한 만큼 자람
-function orbG() { const tk = todayKey(), gm = goalMin(tk) || 180; return Math.min(1, studiedSec(tk) / (gm * 60)); }
+// v0.2.9: 뽀모도로일 때는 지금 집중 시간 진행만큼 커지고(휴식 중엔 다 큰 상태), 아니면 오늘 목표 대비 공부량만큼
+function orbG() {
+  const r = D.running;
+  if (r && r.pomo) { const tot = r.pomo.end - r.start; return tot > 0 ? Math.max(0, Math.min(1, (Date.now() - r.start) / tot)) : 0; }
+  if (!r && D.pbrk) return 1;
+  if (!r && isPomo()) return 0;
+  const tk = todayKey(), gm = goalMin(tk) || 180; return Math.min(1, studiedSec(tk) / (gm * 60));
+}
 function doneToday() { return dayTodos(todayKey()).filter(x => x.t.done).length; }
 let _orbAt = 0;
 function drawOrbRoom() {
@@ -828,7 +835,7 @@ function tickRoom() {
     const v = mmss((D.running.pomo.end - Date.now()) / 1000); ['#rmT', '#rmNow'].forEach(x => { const e = $(x); if (e) e.textContent = v; });
     const tot = $('#rmTot'); if (tot) tot.textContent = hms(studiedSec(todayKey()));
     const u = $('#rmSub'); if (u) u.textContent = `집중 ${D.running.pomo.i}/${pcfg().n} · ${runLabelOf(D.running)} · 오늘 ${hms(studiedSec(todayKey()))}`;
-    if (Date.now() - _orbAt > 30000) drawOrbRoom();
+    if (Date.now() - _orbAt > 5000) drawOrbRoom(); // 뽀모도로: 오브가 타이머 따라 자라게 자주 다시 그림
     roomLive(); return;
   }
   if (Date.now() - _orbAt > 30000) drawOrbRoom();
