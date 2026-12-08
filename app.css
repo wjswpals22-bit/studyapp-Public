@@ -1067,3 +1067,7 @@ input,textarea{user-select:text;-webkit-user-select:text}
 .brql .ab .no{background:#F2F4F6;color:#4E5968}
 .brql .ab .ok{background:#1F2A44;color:#fff}
 .brql .none{font-size:13px;color:#8B95A1;text-align:center;padding:20px 0}
+
+/* v0.2.7 움직이는 방 영상 */
+.room .art video.rvid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center bottom;opacity:0;transition:opacity .35s;pointer-events:none}
+.room .art video.rvid.on{opacity:1}

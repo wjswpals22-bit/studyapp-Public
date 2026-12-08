@@ -28,7 +28,7 @@ try {
 if (!D) { D = defaults(); window._src = '처음 시작'; }
 if (D.roomTheme === 'train') D.roomTheme = 'lofi'; // 기차 테마 삭제 (v0.1.24) → 기록은 그대로, 테마만 로파이로
 // 다이아·구매·적용 테마가 바뀔 때마다 기록 (원인 추적용, 내 정보의 앱 버전 줄을 누르면 보임)
-const APPV = '0.2.6';
+const APPV = '0.2.7';
 let _snap = null;
 const snapOf = () => ({ dia: D.dia, th: D.roomTheme || 'lofi', own: (D.owned || []).join(',') });
 function logChange(why) {
@@ -324,6 +324,32 @@ function myRoomName(k) {
   return D.running ? artName(k, realLv()) : artName(k, 'rest');
 }
 function myRoomImg(k) { return `img/${myRoomName(k)}.jpg`; }
+// v0.2.7: 움직이는 방 (Kling 영상, 60fps 반복). 영상이 있는 그림만 영상으로, 나머지는 그림 그대로
+const RVID = ['lofi_idle', 'lofi_lv1', 'lofi_lv2', 'lofi_lv3'];
+const _rv = {}; // 영상 요소를 기억해 두고 화면을 다시 그려도 끊기지 않게 그대로 옮겨 붙임
+function roomVid(art, name) {
+  if (!art) return;
+  const old = art.querySelector('video.rvid');
+  if (!RVID.includes(name)) { if (old) old.remove(); return; }
+  if (old && old.dataset.n === name) return;
+  let v = _rv[name];
+  if (!v) {
+    v = document.createElement('video'); v.className = 'rvid'; v.dataset.n = name;
+    v.muted = true; v.loop = true; v.autoplay = true; v.playsInline = true; v.preload = 'auto';
+    v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', '');
+    v.poster = `img/${name}.jpg`; v.src = `vid/${name}.mp4`;
+    v.addEventListener('playing', () => v.classList.add('on'));
+    _rv[name] = v;
+  }
+  if (old) old.remove();
+  art.appendChild(v);
+  if (!document.hidden) { const p = v.play(); if (p && p.catch) p.catch(() => {}); }
+}
+function roomVidSync() {
+  const art = screen.querySelector('.room .art'); const rk = curTheme().k;
+  if (art && !isOrb(rk)) roomVid(art, myRoomName(rk));
+}
+document.addEventListener('visibilitychange', () => { Object.values(_rv).forEach(v => { if (document.hidden) v.pause(); else if (v.isConnected) { const p = v.play(); if (p && p.catch) p.catch(() => {}); } }); });
 function lvPick() { // 테스트용 미리보기: 쉬는 중 / 공부 중 Lv.1~3
   return `<div class="rlvp"><small>미리보기</small>${[[0, '실제'], [-1, '쉬는 중'], [1, 'Lv.1'], [2, 'Lv.2'], [3, 'Lv.3']].map(([v, n]) => `<span class="tap${(D.lvPrev || 0) === v ? ' on' : ''}" data-lvp="${v}">${n}</span>`).join('')}</div>`;
 }
@@ -764,6 +790,7 @@ function renderRoom() {
   const nc = screen.querySelector('.room .chipsd');
   if (nc) { nc.scrollLeft = keepX; const on = nc.querySelector('.on'); if (on) { const l = on.offsetLeft - nc.offsetLeft, r = l + on.offsetWidth; if (l < nc.scrollLeft) nc.scrollLeft = l - 8; else if (r > nc.scrollLeft + nc.clientWidth) nc.scrollLeft = r - nc.clientWidth + 8; } }
   drawOrbRoom();
+  roomVidSync();
   if (window.roomTogether) roomTogether();
 }
 // 오브: 오늘 목표(없으면 3시간) 대비 공부한 만큼 자람
@@ -790,6 +817,7 @@ function roomLive() {
   if (lv < 3) { const n = artName(rk, lv + 1); if (!_pre[n]) { _pre[n] = new Image(); _pre[n].src = `img/${n}.jpg`; } } // 다음 단계 그림 미리 받아 두기
   const art = screen.querySelector('.room .art'), img = myRoomImg(rk);
   if (art && art.dataset.img !== img) { art.dataset.img = img; art.style.backgroundImage = `url(${img})`; }
+  roomVidSync();
   const c = screen.querySelector('.room .rlv');
   if (c) { const t = document.createElement('div'); t.innerHTML = lvChip(); const n = t.querySelector('.rlv'); if (n && n.innerHTML !== c.innerHTML) c.innerHTML = n.innerHTML; }
 }
