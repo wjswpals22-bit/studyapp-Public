@@ -28,7 +28,7 @@ try {
 if (!D) { D = defaults(); window._src = '처음 시작'; }
 if (D.roomTheme === 'train') D.roomTheme = 'lofi'; // 기차 테마 삭제 (v0.1.24) → 기록은 그대로, 테마만 로파이로
 // 다이아·구매·적용 테마가 바뀔 때마다 기록 (원인 추적용, 내 정보의 앱 버전 줄을 누르면 보임)
-const APPV = '0.2.5';
+const APPV = '0.2.6';
 let _snap = null;
 const snapOf = () => ({ dia: D.dia, th: D.roomTheme || 'lofi', own: (D.owned || []).join(',') });
 function logChange(why) {
@@ -106,9 +106,10 @@ function dayTodos(k) { // [{p, s, t}] 시간 순(시간 할 일 먼저), 체크 
 function findTodo(tid) { for (const k in D.plans) for (const p of D.plans[k]) for (const t of p.todos) if (t.id === tid) return { k, p, t, s: sub(p.sid) }; return null; }
 function goalMin(k) { return dayTodos(k).reduce((a, x) => a + durMin(x.t), 0); }
 function planRange(p) { const T = p.todos.filter(t => t.kind === 'time'); if (!T.length) return ''; return `${fromMin(Math.min(...T.map(t => toMin(t.st))))}~${fromMin(Math.max(...T.map(t => toMin(t.en))))}`; }
+const frzDay = k => (D.frzDays || []).includes(k); // 연속 공부 보호권을 쓴 날 (공부 안 했어도 연속이 안 끊김)
 function streak() {
   let d = new Date(); if (studiedSec(dkey(d)) < 60) d = addDays(d, -1);
-  let n = 0; while (studiedSec(dkey(d)) >= 60 && n < 3650) { n++; d = addDays(d, -1); }
+  let n = 0, g = 0; while (g++ < 3650) { const k = dkey(d), ok = studiedSec(k) >= 60; if (!ok && !frzDay(k)) break; if (ok) n++; d = addDays(d, -1); }
   return n;
 }
 function weekSec() { const t = new Date(); const mon = addDays(t, -((t.getDay() + 6) % 7)); let s = 0; for (let i = 0; i < 7; i++) s += studiedSec(dkey(addDays(mon, i))); return s; }
@@ -175,7 +176,7 @@ function runLabelOf(r) { const f = r.tid && findTodo(r.tid); return f ? f.t.t : 
 function stopTimer(silent, endAt, why) { // endAt: 앱 밖에서 멈춘 시각 (없으면 지금)
   if (!D.running) return;
   const r = D.running, e = Math.max(r.start, Math.min(Date.now(), endAt || Date.now(), r.pomo ? r.pomo.end : Infinity)); // 뽀모도로는 집중 끝 시각까지만
-  if (e - r.start >= 1000) D.sessions.push({ sid: r.sid, tid: r.tid, s: r.start, e }); // 1초 이상이면 기록
+  if (e - r.start >= 1000) D.sessions.push(Object.assign({ sid: r.sid, tid: r.tid, s: r.start, e }, r.pomo && e >= r.pomo.end ? { p: 1 } : {})); // 1초 이상이면 기록 (p: 뽀모도로 집중 1번 완료)
   D.running = null; save(); native('keepScreenOn', false); native('studyStop');
   const sec = Math.floor((e - r.start) / 1000);
   if (silent) return;
@@ -345,18 +346,19 @@ function plSwitch() {
 const R = { tab: 'home', day: null, shopCat: null, dmode: 'plan', calY: new Date().getFullYear(), calM: new Date().getMonth() };
 const $ = s => document.querySelector(s);
 const screen = $('#screen');
-function go(tab) { if (tab === 'community' && typeof C !== 'undefined') { C.post = null; C.write = null; } R.tab = tab; R.day = null; R.shopCat = null; R.dmode = 'plan'; render(); }
+function go(tab) { if (tab === 'community' && typeof C !== 'undefined') { C.post = null; C.write = null; } R.page = null; R.tab = tab; R.day = null; R.shopCat = null; R.dmode = 'plan'; render(); }
 function openDay(k) { R.tab = 'planner'; R.day = k; R.dmode = 'plan'; const d = kdate(k); R.calY = d.getFullYear(); R.calM = d.getMonth(); render(); }
 function render() {
   setAV();
   $('#tab').innerHTML = TABS.map(([k, n, p]) => `<div class="tb tap${R.tab === k ? ' on' : ''}" data-tab="${k}"><svg viewBox="0 0 24 24">${p}</svg>${n}</div>`).join('');
-  const dark = R.tab === 'room', th = curTheme();
+  const dark = R.tab === 'room' && !R.page, th = curTheme();
   native('setStatusBar', dark ? th.bg : '#F2F4F6', dark ? th.light : true);
   document.querySelector('meta[name=theme-color]').content = dark ? th.bg : '#F2F4F6';
   $('#app').classList.toggle('dk', dark);
   $('#app').className = $('#app').className.replace(/\brt-\w+/g, '').trim() + ' rt-' + th.k;
   $('#app').classList.toggle('of', isOrb(th.k));
-  if (R.tab === 'home') renderHome();
+  if (R.page && window.renderPage) renderPage();
+  else if (R.tab === 'home') renderHome();
   else if (R.tab === 'planner') R.day ? renderDay() : renderCal();
   else if (R.tab === 'room') renderRoom();
   else if (R.tab === 'community') renderCommunity();
@@ -397,6 +399,7 @@ function renderHome() {
       <div class="foot"><div>연속 공부<b>${streak()}일째</b></div><div>이번 주<b class="num">${kdur(weekSec() / 60)}</b></div><div>어제 이 시간보다<b>${!total && !yd ? '-' : (diffMin >= 0 ? '+' : '-') + kdur(Math.abs(diffMin))}${diffMin > 0 ? '<em>▲</em>' : diffMin < 0 ? '<em class="dn">▼</em>' : ''}</b></div></div>
     </div>
     <div class="hc banner tap" data-act="room"><span class="live">${curTheme().n}</span><span class="go">스터디룸 이동하기<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div>
+    ${window.homeMission ? homeMission() : ''}
     <div class="sec"><b>오늘의 할 일<small class="num">${L.length ? `${doneN}/${L.length}` : ''}</small></b><span class="tap" data-act="today">플래너</span></div>
     <div class="hc slist${L.length ? '' : ' blank tap'}"${L.length ? '' : ' data-act="today"'}>${L.length ? '' : '<div class="bmsg">할 일을 추가해보세요<span>누르면 플래너로 이동해요</span></div>'}${L.map(({ s, t }) => {
       if (t.kind === 'time') {
@@ -747,11 +750,11 @@ function renderRoom() {
   const big = pr ? mmss((pr.end - Date.now()) / 1000) : pb ? mmss((pb.end - Date.now()) / 1000) : D.running ? hms((Date.now() - D.running.start) / 1000) : isPomo() ? mmss(pc.f * 60) : '0:00:00';
   const subT = pb ? `${pb.long ? '긴 휴식' : '휴식'} 중 · 공부시간에 안 들어가요` : (pr ? `집중 ${pr.i}/${pc.n} · ` : '') + (D.running ? esc(runLabel) : (po ? esc(po.label) : '자유 공부')) + ' · 오늘 ' + hms(studiedSec(todayKey()));
   const nowL = pb ? `${pb.long ? '긴 휴식' : '휴식'} 남은 시간` : pr ? `집중 ${pr.i}/${pc.n} 남은 시간 · ${esc(runLabel)}` : D.running ? '지금 · ' + esc(runLabel) : isPomo() ? '뽀모도로 집중' : '지금';
-  screen.innerHTML = `<div class="scroll room${D.running ? ' run' : ''}" style="overflow:hidden"><div class="art"${isOrb(rk) ? '' : ` style="background-image:url(${myRoomImg(rk)})"`}></div>${lvChip()}
+  screen.innerHTML = `<div class="scroll room${D.running ? ' run' : ''}" style="overflow:hidden"><div class="art"${isOrb(rk) ? '' : ` data-img="${myRoomImg(rk)}" style="background-image:url(${myRoomImg(rk)})"`}></div>${lvChip()}
     <div class="head"><span class="tt" style="color:#fff">스터디룸</span><div class="rvt">${[['me', '내 방'], ['group', '같이']].map(([k, n]) => `<span class="tap${(D.roomView || 'group') === k ? ' on' : ''}" data-rv="${k}">${n}</span>`).join('')}</div><div class="av tap" data-act="profile">${AV}</div></div>
     <div class="timer">
       ${D.running ? '' : `<div class="tmd"><div class="tms">${[['sw', '스톱워치'], ['pomo', '뽀모도로']].map(([k, n]) => `<span class="tap${(D.tmode || 'sw') === k ? ' on' : ''}" data-tm="${k}">${n}</span>`).join('')}</div>${isPomo() ? `<span class="tap pmc" data-act="pomocfg">집중 ${pc.f}분 · 휴식 ${pc.b}분 ›</span>` : ''}</div>`}
-      ${D.running || !opts.length ? '' : `<div class="chipsd">${opts.map(o => `<span class="tap${o.key === roomPick ? ' on' : ''}" data-pick="${o.key}" style="--c:${o.s.c}"><i></i>${esc(o.label)}</span>`).join('')}</div>`}
+      ${D.running || !opts.length ? '' : `<div class="chipsd">${opts.map(o => `<span class="tap${o.key === roomPick ? ' on' : ''}" data-pick="${o.key}" style="--c:${o.s.c}"><i></i><em>${esc(o.label)}</em></span>`).join('')}</div>`}
       <div class="rowx"><div class="tx"><div class="sub" id="rmSub">${subT}</div>
         <div class="t num" id="rmT">${big}</div>
         <div class="dual"><div><small>오늘 총 공부</small><b class="num" id="rmTot">${hms(studiedSec(todayKey()))}</b></div><div><small id="rmNowL">${nowL}</small><b class="num" id="rmNow">${big}</b></div></div></div>
@@ -776,6 +779,20 @@ function drawOrbRoom() {
   _orbAt = Date.now();
   orbAnim();
 }
+// 공부하는 동안 방이 바로 자라게: 그림과 'Lv.N까지 X분' 칩을 매초 맞춰 줌 (전에는 화면을 다시 그릴 때만 바뀌었음)
+let _rmLv = 0;
+const _pre = {};
+function roomLive() {
+  const rk = curTheme().k; if (!grows(rk) || !D.running) { _rmLv = 0; return; }
+  const lv = realLv();
+  if (_rmLv && lv > _rmLv && !(D.lvPrev > 0)) toast(`방이 Lv.${lv}로 자랐어요!`);
+  _rmLv = lv;
+  if (lv < 3) { const n = artName(rk, lv + 1); if (!_pre[n]) { _pre[n] = new Image(); _pre[n].src = `img/${n}.jpg`; } } // 다음 단계 그림 미리 받아 두기
+  const art = screen.querySelector('.room .art'), img = myRoomImg(rk);
+  if (art && art.dataset.img !== img) { art.dataset.img = img; art.style.backgroundImage = `url(${img})`; }
+  const c = screen.querySelector('.room .rlv');
+  if (c) { const t = document.createElement('div'); t.innerHTML = lvChip(); const n = t.querySelector('.rlv'); if (n && n.innerHTML !== c.innerHTML) c.innerHTML = n.innerHTML; }
+}
 function tickRoom() {
   if (!D.running && D.pbrk) { const v = mmss((D.pbrk.end - Date.now()) / 1000); ['#rmT', '#rmNow'].forEach(x => { const e = $(x); if (e) e.textContent = v; }); return; }
   if (!D.running) return;
@@ -784,13 +801,14 @@ function tickRoom() {
     const tot = $('#rmTot'); if (tot) tot.textContent = hms(studiedSec(todayKey()));
     const u = $('#rmSub'); if (u) u.textContent = `집중 ${D.running.pomo.i}/${pcfg().n} · ${runLabelOf(D.running)} · 오늘 ${hms(studiedSec(todayKey()))}`;
     if (Date.now() - _orbAt > 30000) drawOrbRoom();
-    return;
+    roomLive(); return;
   }
   if (Date.now() - _orbAt > 30000) drawOrbRoom();
   const t = $('#rmT'); if (t) t.textContent = hms((Date.now() - D.running.start) / 1000);
   const tot = $('#rmTot'); if (tot) tot.textContent = hms(studiedSec(todayKey()));
   const nw = $('#rmNow'); if (nw) nw.textContent = hms((Date.now() - D.running.start) / 1000);
   const u = $('#rmSub'); if (u) { const f = D.running.tid && findTodo(D.running.tid); u.textContent = `${f ? f.t.t : runLabelOf(D.running)} · 오늘 ${hms(studiedSec(todayKey()))}`; }
+  roomLive();
 }
 
 // =========================================================
@@ -822,6 +840,7 @@ function renderShop() {
         <div class="ccov n1">${[ts[0]].map(t => `<i style="background-image:url(${isOrb(t.k) ? roomImg(t.k) : thImg(t.k)})${isOrb(t.k) ? ';background-position:center 40%' : ''}"></i>`).join('')}</div>
         <div class="cb"><div><b>${c.n}${nw ? '<u class="new">NEW</u>' : ''}</b><span>${c.d}</span></div><div class="cr"><em>${ts.length}개${has ? ' · 적용 중' : ''}</em><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></div></div></div>`;
     }).join('')}
+    ${window.shopItems ? shopItems() : ''}
   </div></div>`;
 }
 function diaChip() { return `<span class="diac tap" data-act="diacharge">${DIA}<b class="num">${diaFmt(D.dia)}</b><u>+</u></span>`; }
@@ -891,7 +910,7 @@ screen.addEventListener('click', e => {
     const a = ds.act;
     if (a === 'room') go('room');
     else if (a === 'plbasic') { D.plBasic = !D.plBasic; save(); render(); toast(D.plBasic ? '플래너·다이어리를 기본 디자인으로 봐요' : '플래너·다이어리에 테마를 적용했어요'); }
-    else if (a === 'profile') sheetProfile();
+    else if (a === 'profile') { if (window.openPage) openPage('me'); else sheetProfile(); }
     else if (a === 'dday') sheetDday();
     else if (a === 'subjects') sheetSubjects();
     else if (a === 'newsub') sheetSubjectEdit(null);
@@ -1237,7 +1256,7 @@ function sheetLog() { // 다이아·테마가 언제, 무엇 때문에 바뀌었
   const nm = k => (THEMES.find(t => t.k === k) || { n: k }).n;
   const bl = (D._boot || []).slice().reverse().map(b => `<li><small>${f(b.t)} · v${b.v} 시작</small>불러온 곳 ${b.src || '-'} · 다이아 ${diaFmt(b.dia)} · ${nm(b.th)}</li>`).join('');
   const cl = (D._log || []).slice().reverse().map(c => `<li><small>${f(c.t)} · v${c.v} · ${esc(c.why || '알 수 없음')}</small>${c.dia[0] !== c.dia[1] ? `다이아 ${diaFmt(c.dia[0])} → ${diaFmt(c.dia[1])} ` : ''}${c.th[0] !== c.th[1] ? `테마 ${nm(c.th[0])} → ${nm(c.th[1])} ` : ''}${c.own ? '구매 목록 바뀜' : ''}</li>`).join('');
-  openSheet(`${title('변경 기록 (테스트용)')}<div class="lglist"><p>다이아·테마 변경</p><ul>${cl || '<li>아직 없어요</li>'}</ul><p>앱 시작</p><ul>${bl}</ul></div><div class="btns"><div class="btn tap" data-close style="flex:1">닫기</div></div>`);
+  openSheet(`${title('변경 기록 (테스트용)')}${window.adminRow ? adminRow() : ''}<div class="lglist"><p>다이아·테마 변경</p><ul>${cl || '<li>아직 없어요</li>'}</ul><p>앱 시작</p><ul>${bl}</ul></div><div class="btns"><div class="btn tap" data-close style="flex:1">닫기</div></div>`);
 }
 let tt;
 function askConfirm(msg, sub, onYes) {
@@ -1251,6 +1270,7 @@ function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('o
 
 // ---------- 뒤로가기 (안드로이드 버튼) ----------
 window.appBack = function () {
+  if (window.pageBack && window.pageBack()) return true;
   if (closeSheet()) return true;
   if (window.closeFriendRoom && window.closeFriendRoom()) return true;
   if (R.tab === 'planner' && R.day && R.dmode === 'diary') { R.dmode = 'plan'; render(); return true; }
@@ -1267,11 +1287,12 @@ window.addEventListener('popstate', () => { if (window.appBack()) history.pushSt
 // ---------- 1초마다 갱신 ----------
 let lastDay = todayKey();
 setInterval(() => {
-  if (todayKey() !== lastDay) { lastDay = todayKey(); render(); return; }
+  if (todayKey() !== lastDay) { lastDay = todayKey(); if (window.useFreeze) useFreeze(); render(); return; }
   if (pomoTick()) { render(); return; }
-  if (!D.running) { if (D.pbrk && R.tab === 'room') tickRoom(); return; }
+  if (!D.running) { if (D.pbrk && R.tab === 'room' && !R.page) tickRoom(); return; }
   if (checkAutoDone()) { render(); return; }
-  if (R.tab === 'home') tickHome();
+  if (R.page) { if (window.tickPage) tickPage(); }
+  else if (R.tab === 'home') tickHome();
   else if (R.tab === 'room') tickRoom();
   else if (R.tab === 'planner' && R.day && Math.floor(Date.now() / 1000) % 15 === 0) { const t = $('#dayT'); if (t) t.firstChild.textContent = hm(studiedSec(R.day)); drawTimetable(R.day); }
 }, 1000);

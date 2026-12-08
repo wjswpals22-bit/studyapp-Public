@@ -65,9 +65,24 @@ const Store = (() => {
     async like(id) { const p = find(id); if (!p) return null; const u = me().id, i = p.likes.indexOf(u); i < 0 ? p.likes.push(u) : p.likes.splice(i, 1); persist(); return clone(p); },
     async comment(id, body) { const p = find(id); if (!p) return null; p.comments.push({ id: uid(), author: me(), body, at: Date.now() }); persist(); return clone(p); },
     async uncomment(id, cid) { const p = find(id); if (!p) return null; const i = p.comments.findIndex(c => c.id === cid && c.author.id === me().id); if (i >= 0) p.comments.splice(i, 1); persist(); return clone(p); },
+    // ----- 게시판 만들기 요청 → 운영자 허가 → 게시판 생김 -----
+    // 서버가 붙으면: requestBoard = 요청 문서 저장, myRequests = 내 요청만, pending/decide = 운영자 계정만 가능 (서버 규칙으로 막음)
+    async requestBoard({ n, d, why }) { const x = load(); x.reqs = x.reqs || []; const r = { id: uid(), n, d, why, by: { id: me().id, name: me().name }, at: Date.now(), st: 'wait' }; x.reqs.push(r); persist(); return clone(r); },
+    async myRequests() { return clone((load().reqs || []).filter(r => r.by.id === me().id).sort((a, b) => b.at - a.at)); },
+    async pending() { return clone((load().reqs || []).filter(r => r.st === 'wait').sort((a, b) => a.at - b.at)); },
+    async decide(id, ok, memo) {
+      const x = load(), r = (x.reqs || []).find(q => q.id === id); if (!r || r.st !== 'wait') return null;
+      r.st = ok ? 'ok' : 'no'; r.memo = memo || ''; r.done = Date.now();
+      if (ok) { x.boards = x.boards || []; const k = 'b_' + r.id; x.boards.push({ k, n: r.n, d: r.d, c: UC[x.boards.length % UC.length] }); r.k = k; }
+      persist(); syncBoards(); return clone(r);
+    },
+    async customBoards() { return clone(load().boards || []); },
     async rename(name) { for (const p of load().posts) { if (p.author.id === me().id) p.author.name = name; for (const c of p.comments) if (c.author.id === me().id) c.author.name = name; } persist(); },
   };
 })();
+
+// 허가된 게시판을 기본 게시판 뒤에 붙임
+function syncBoards() { Store.customBoards().then(bs => { for (const b of bs) if (!BOARDS.some(x => x.k === b.k)) BOARDS.push(b); }); }
 
 // 내 계정 (서버가 붙으면 로그인 정보로 바뀜)
 function me() { if (!D.me) { D.me = { id: 'u_' + uid(), name: '' }; save(); } return D.me; }
@@ -147,7 +162,8 @@ async function renderCommHome() {
     <div class="cboards">${BOARDS.map(b => { const p = last[b.k], nw = p && Date.now() - p.at < DAY;
       return `<div class="cbrow tap" data-cb="${b.k}"><i class="dot" style="background:${b.c}"></i>
         <div class="tx"><b>${b.n}${nw ? '<span class="nw"></span>' : ''}</b><p>${p ? esc(p.title) : '아직 글이 없어요'}</p></div>
-        <span class="tm">${p ? ago(p.at) : ''}</span></div>`; }).join('')}</div>
+        <span class="tm">${p ? ago(p.at) : ''}</span></div>`; }).join('')}
+      <div class="cbreq tap" data-cq="1"><span>+</span>게시판 만들기 요청</div></div>
     <div class="csec"><b>인기글</b><span class="tap" data-cb="hot">전체 보기${IC.next}</span></div>
     <div class="chot">${hot.length ? hot.map((p, i) => `<div class="chrow tap" data-cp="${p.id}"><span class="crk num">${i + 1}</span>
         <div class="tx"><b>${esc(p.title)}</b><p><span>${boardName(p.board)}</span><span class="${p.likes.includes(me().id) ? 'lk' : ''}">${IC.heart}${p.likes.length}</span><span>${IC.cmt}${p.comments.length}</span></p></div></div>`).join('')
@@ -243,8 +259,9 @@ window.sheetNick = sheetNick;
 // ----- 터치 처리 -----
 screen.addEventListener('click', async e => {
   if (R.tab !== 'community') return;
-  const t = e.target.closest('[data-cb],[data-cs],[data-cp],[data-cw],[data-wb],[data-cx],[data-cdel]'); if (!t) return;
+  const t = e.target.closest('[data-cb],[data-cs],[data-cp],[data-cw],[data-wb],[data-cx],[data-cdel],[data-cq]'); if (!t) return;
   const ds = t.dataset;
+  if (ds.cq) return sheetBoardReq();
   const keep = () => { const sc = screen.querySelector('.scroll'); if (sc) C[C.board === 'home' ? 'hscroll' : 'scroll'] = sc.scrollTop; };
   if (ds.cb) { keep(); C.board = ds.cb; C.scroll = 0; C.sort = 'new'; renderList(); }
   else if (ds.cs) { C.sort = ds.cs; C.scroll = 0; renderList(); }
@@ -283,3 +300,42 @@ screen.addEventListener('click', async e => {
     }
   } else if (ds.cdel) askConfirm('댓글을 삭제하시겠습니까?', '', async () => { await Store.uncomment(C.post, ds.cdel); renderPost(); });
 });
+
+// =========================================================
+//  게시판 만들기 요청 (사용자) / 허가 (운영자)
+// =========================================================
+const RQST = { wait: ['검토 중', '#3E8FC9'], ok: ['생성됨', '#2F8F5B'], no: ['거절됨', '#D9534F'] };
+async function sheetBoardReq() {
+  if (!me().name) return sheetNick(() => sheetBoardReq());
+  const mine = await Store.myRequests();
+  const w = openSheet(`${title('게시판 만들기 요청')}<div class="ss">운영자가 확인하고 허가하면 모두에게 게시판이 생겨요</div>
+    <div class="lb">게시판 이름</div><div class="form brq"><div class="f"><input id="bqN" maxlength="10" placeholder="예) 공시생 모여라 (2~10자)"></div></div>
+    <div class="lb">한 줄 설명</div><div class="form brq"><div class="f"><input id="bqD" maxlength="30" placeholder="어떤 이야기를 나누는 곳인가요?"></div></div>
+    <div class="lb">필요한 이유</div><div class="form brq"><div class="f"><textarea id="bqW" maxlength="150" rows="3" placeholder="운영자에게 전할 말 (선택)"></textarea></div></div>
+    <div class="btn tap" id="bqOk">요청 보내기</div>
+    ${mine.length ? `<div class="lb" style="margin-top:20px">내 요청</div><div class="brql">${mine.map(r => `<div class="rq"><div><b>${esc(r.n)}</b><small>${ago(r.at)}${r.st === 'no' && r.memo ? ' · ' + esc(r.memo) : ''}</small></div><em style="color:${RQST[r.st][1]}">${RQST[r.st][0]}</em></div>`).join('')}</div>` : ''}`);
+  w.querySelector('#bqOk').onclick = async () => {
+    const n = w.querySelector('#bqN').value.trim(), d = w.querySelector('#bqD').value.trim(), why = w.querySelector('#bqW').value.trim();
+    if (n.length < 2) return toast('게시판 이름은 2자 이상이에요');
+    if (BOARDS.some(b => b.n === n) || mine.some(r => r.n === n && r.st === 'wait')) return toast('이미 있거나 요청한 이름이에요');
+    if (mine.filter(r => r.st === 'wait').length >= 3) return toast('검토 중인 요청은 3개까지예요');
+    await Store.requestBoard({ n, d: d || n + ' 이야기를 나눠요', why });
+    closeSheet(); toast('요청을 보냈어요. 허가되면 게시판이 생겨요');
+  };
+}
+// 운영자용 (지금은 테스트로 내 정보 → 앱 버전 → 변경 기록 맨 위에서 열림. 서버가 붙으면 운영자 계정에서만 보임)
+window.adminRow = () => `<div class="srow tap" data-adm="boards" style="margin:4px 0 10px"><b>운영자 · 게시판 요청 허가</b></div>`;
+async function sheetBoardAdmin() {
+  const L = await Store.pending();
+  const w = openSheet(`${title('게시판 요청 (운영자)')}<div class="ss">허가하면 바로 모든 사용자에게 게시판이 생겨요</div>
+    <div class="brql adm">${L.length ? L.map(r => `<div class="rq" data-rid="${r.id}"><div><b>${esc(r.n)}</b><small>${esc(r.d)}</small>${r.why ? `<p>${esc(r.why)}</p>` : ''}<small>${esc(r.by.name || '?')} · ${ago(r.at)}</small></div>
+      <div class="ab"><span class="tap no" data-dec="0">거절</span><span class="tap ok" data-dec="1">허가</span></div></div>`).join('') : '<div class="none">기다리는 요청이 없어요</div>'}</div>`);
+  w.querySelectorAll('[data-dec]').forEach(b => b.onclick = () => {
+    const id = b.closest('[data-rid]').dataset.rid, ok = b.dataset.dec === '1', r = L.find(x => x.id === id);
+    askConfirm(ok ? `'${esc(r.n)}' 게시판을 만드시겠습니까?` : `'${esc(r.n)}' 요청을 거절하시겠습니까?`, ok ? '모든 사용자에게 바로 보여요' : '요청한 사람에게 거절됨으로 보여요', async () => {
+      await Store.decide(id, ok, ok ? '' : '운영 기준에 맞지 않아요'); closeSheet(true); sheetBoardAdmin(); if (R.tab === 'community' && !R.page) renderCommunity(); toast(ok ? '게시판을 만들었어요' : '요청을 거절했어요');
+    });
+  });
+}
+document.getElementById('sheets').addEventListener('click', e => { if (e.target.closest('[data-adm="boards"]')) sheetBoardAdmin(); });
+syncBoards();
