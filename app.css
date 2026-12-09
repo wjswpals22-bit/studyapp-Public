@@ -1071,3 +1071,4 @@ input,textarea{user-select:text;-webkit-user-select:text}
 /* v0.2.7 움직이는 방 영상 */
 .room .art video.rvid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center bottom;opacity:0;transition:opacity .35s;pointer-events:none}
 .room .art video.rvid.on{opacity:1}
+.horb img{width:100%;height:100%;display:block;object-fit:cover}
