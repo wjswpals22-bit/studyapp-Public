@@ -1072,3 +1072,14 @@ input,textarea{user-select:text;-webkit-user-select:text}
 .room .art video.rvid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center bottom;opacity:0;transition:opacity .35s;pointer-events:none}
 .room .art video.rvid.on{opacity:1}
 .horb img{width:100%;height:100%;display:block;object-fit:cover}
+
+/* v0.2.11 오브 미리보기 바 (테스트용) */
+.opv{position:absolute;z-index:3;left:16px;right:16px;top:62px;display:flex;align-items:center;gap:10px;padding:7px 12px;border-radius:14px;background:rgba(255,255,255,.62);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#3A3632;font-size:11.5px;font-weight:600}
+.opv.dk{background:rgba(255,255,255,.09);color:rgba(255,255,255,.82)}
+.opv span{flex:none;opacity:.7}.opv b{flex:none;width:34px;text-align:right;font-variant-numeric:tabular-nums}
+.opv em{flex:none;font-style:normal;padding:4px 9px;border-radius:9px;background:rgba(0,0,0,.06);opacity:.55}.opv.dk em{background:rgba(255,255,255,.1)}
+.opv.on em{opacity:1;background:#1B1A19;color:#fff}.opv.dk.on em{background:#fff;color:#111}
+.opv input{flex:1;min-width:0;-webkit-appearance:none;appearance:none;height:22px;background:transparent;margin:0}
+.opv input::-webkit-slider-runnable-track{height:3px;border-radius:2px;background:currentColor;opacity:.35}
+.opv input::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#fff;margin-top:-7.5px;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+.room.tgr .opv{display:none}

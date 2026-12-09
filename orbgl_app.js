@@ -2,7 +2,9 @@
 /* 집중 오브 v2 (v0.2.10): 스터디룸 오브를 WebGL 셰이더로 그림. WebGL이 안 되는 기기는 예전 SVG 그대로
    - 공부(또는 휴식) 중에만 30fps로 움직이고, 멈춰 있거나 앱이 안 보이면 멈춤
    - 뽀모도로: 집중하는 동안 0 → 1로 차오르고, 쉬는 동안 1 → 0으로 천천히 비워짐 (스톱워치는 오늘 목표 대비) */
+let _opv = null; // 미리보기 바 값(0~100). null = 실제 공부량
 orbG = function () {
+  if (_opv != null) return _opv / 100;
   const r = D.running, now = Date.now(), c = pcfg();
   if (r && r.pomo) { const tot = r.pomo.end - r.start; return tot > 0 ? Math.max(0, Math.min(1, (now - r.start) / tot)) : 0; }
   if (!r && D.pbrk) { const dur = (D.pbrk.long ? c.l : c.b) * 60000; return Math.max(0, Math.min(1, (D.pbrk.end - now) / dur)); }
@@ -23,7 +25,7 @@ drawOrbRoom = function () {
   const O = OGL[k], dpr = oglDpr();
   const c0 = _oglCv;
   if (c0 && c0.parentNode === art && c0._k === k && c0.width === Math.round(w * dpr) && c0.height === Math.round(h * dpr)) { // 같은 화면이면 값만 갱신
-    c0._p.g = orbG(); c0._p.n = Math.min(12, doneToday()); oglCap(c0); _orbAt = Date.now();
+    c0._p.g = orbG(); c0._p.n = Math.min(12, doneToday()); oglCap(c0); oglPrevBar(art); _orbAt = Date.now();
     if (!_oglRaf) oglFrame(performance.now(), true); return;
   }
   if (!_oglCv || _oglCv._dead) { _oglCv = document.createElement('canvas'); _oglCv.className = 'ogl'; }
@@ -38,9 +40,10 @@ drawOrbRoom = function () {
   cv._p = { g: orbG(), cx: w / 2 * dpr, cy: cy * dpr, rm: rmax * dpr, fix: O.grow === 0, dpr, n: Math.min(12, doneToday()) };
   cv._arc = { cx: w / 2, cy, r: rmax * 1.1, dark: !!O.dark };
   const kk = art.querySelector('.okick'), cc = art.querySelector('.ocap');
-  kk.textContent = O.kick; kk.style.cssText = `position:absolute;left:0;right:0;top:${Math.max(70, cy - rmax * 1.08 - 30)}px;text-align:center;font-size:10px;font-weight:600;letter-spacing:2.6px;color:${O.sub};pointer-events:none`;
+  kk.textContent = O.kick; kk.style.cssText = `position:absolute;left:0;right:0;top:${Math.max(112, cy - rmax * 1.08 - 30)}px;text-align:center;font-size:10px;font-weight:600;letter-spacing:2.6px;color:${O.sub};pointer-events:none`;
   cc.style.cssText = `position:absolute;left:0;right:0;top:${cy + rmax + 30}px;text-align:center;font-size:12.5px;font-weight:600;color:${O.sub};pointer-events:none`;
   oglCap(cv);
+  oglPrevBar(art);
   _orbAt = Date.now();
   if (_oglRaf) { cancelAnimationFrame(_oglRaf); _oglRaf = 0; }
   oglFrame(performance.now(), true);
@@ -96,3 +99,28 @@ orbSvg = function (k, w, h, g, opt) {
   }
   return `<img src="${_snapC[key]}" alt="" style="width:100%;height:100%;display:block">`;
 };
+
+// 테스트용 미리보기 바: 0~100%를 1% 단위로 끌어서 오브가 단계마다 어떻게 보이는지 확인 (실제를 누르면 공부량으로 돌아감)
+function oglPrevBar(art) {
+  const room = art.parentNode; if (!room || room.classList.contains('tgr')) return;
+  let b = room.querySelector('.opv');
+  const dark = !!(OGL[curTheme().k] || {}).dark;
+  if (!b) {
+    room.insertAdjacentHTML('beforeend', `<div class="opv${dark ? ' dk' : ''}"><span>미리보기</span><input type="range" min="0" max="100" step="1"><b></b><em class="tap">실제</em></div>`);
+    b = room.querySelector('.opv');
+    const inp = b.querySelector('input');
+    inp.addEventListener('input', () => { _opv = +inp.value; oglPrevSet(); });
+    b.querySelector('em').addEventListener('click', e => { e.stopPropagation(); _opv = null; oglPrevSet(); });
+    ['touchstart', 'touchmove', 'pointerdown', 'click'].forEach(ev => b.addEventListener(ev, e => e.stopPropagation(), { passive: true }));
+  }
+  b.classList.toggle('dk', dark);
+  const g = orbG(), v = Math.round(g * 100);
+  b.querySelector('input').value = v; b.querySelector('b').textContent = v + '%';
+  b.classList.toggle('on', _opv != null);
+}
+function oglPrevSet() {
+  const cv = _oglCv; if (!cv || !cv._o || !cv.isConnected) return;
+  cv._p.g = orbG(); cv._p.at = Date.now(); oglCap(cv);
+  const b = cv.parentNode.parentNode.querySelector('.opv'); if (b) { const v = Math.round(cv._p.g * 100); b.querySelector('b').textContent = v + '%'; if (_opv == null) b.querySelector('input').value = v; b.classList.toggle('on', _opv != null); }
+  oglFrame(performance.now(), true);
+}

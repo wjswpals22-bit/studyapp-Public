@@ -350,7 +350,8 @@ vec3 scene(vec2 fc,vec2 p,float d){
     float lit=smoothstep(-.06,.22,nl);
     vec3 c=base*(.12+.95*lit*(.55+.45*max(nl,0.)))+cr*lit;
     c=mix(c,vec3(.10,.12,.18)+base*.05,1.-lit);
-    c+=vec3(.25,.30,.42)*(1.-lit)*.10*(1.-n.z*.5);
+    c+=vec3(.25,.30,.42)*(1.-lit)*.14*(1.-n.z*.5);
+    c+=vec3(.55,.60,.75)*pow(1.-n.z,4.)*.30*(1.-lit);
     c=scr(c,vec3(1.,.97,.88),pow(1.-n.z,3.)*.25*lit);
     col=mix(col,c,cov(d));
   }
