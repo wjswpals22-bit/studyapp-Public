@@ -17,6 +17,12 @@ const MISSIONS = {
     { id: 'd_pomo2', n: '뽀모도로 집중 2번 끝내기', k: 'pomo', v: 2, dia: 15 },
     { id: 'd_goal', n: '오늘 계획한 공부시간 채우기', k: 'goal', v: 1, dia: 20 },
   ],
+  alt: [ // 미션 바꾸기권으로 바꿀 때 나오는 미션 (오늘의 미션에 없는 것)
+    { id: 'a_60', n: '1시간 이상 공부하기', k: 'study', v: 60, dia: 15 },
+    { id: 'a_todo2', n: '할 일 2개 완료하기', k: 'done', v: 2, dia: 10 },
+    { id: 'a_pomo1', n: '뽀모도로 집중 1번 끝내기', k: 'pomo', v: 1, dia: 10 },
+    { id: 'a_20', n: '20분 이상 공부하기', k: 'study', v: 20, dia: 10 },
+  ],
   challenge: [ // 도전 미션: '도전하기'를 누른 날부터 기간 안에 달성. 친구와 같이 하면 둘 다 성공 시 1.5배
     { id: 'c_3x1h', n: '3일 연속 하루 1시간', d: '3일 동안 매일 1시간 이상 공부해요', k: 'each', v: 60, days: 3, dia: 50 },
     { id: 'c_w10', n: '일주일 10시간', d: '7일 안에 공부시간 10시간을 채워요', k: 'total', v: 600, days: 7, dia: 80 },
@@ -128,13 +134,20 @@ function msDaily(m) { // 오늘의 미션 진행 [지금, 목표]
   if (m.k === 'goal') { const g = goalMin(tk); return g ? [Math.min(g, Math.floor(studiedSec(tk) / 60)), g] : [0, 0]; }
   return [0, 1];
 }
+// 오늘의 미션 목록 (미션 바꾸기권으로 바꾼 게 있으면 반영)
+function msToday() {
+  const sw = msD().sw; if (!sw || sw.d !== todayKey()) return MISSIONS.daily;
+  const to = MISSIONS.alt.find(x => x.id === sw.to);
+  return MISSIONS.daily.map(m => m.id === sw.from && to ? to : m);
+}
+window.msToday = msToday;
 const msGotKey = m => m.id + '|' + todayKey();
 function msDailyState(m) { const [v, g] = msDaily(m); return { v, g, done: g > 0 && v >= g, got: !!msD().got[msGotKey(m)] }; }
 const msDef = id => MISSIONS.challenge.find(m => m.id === id);
 // 도전 미션 판정 → {p 0~1, txt, done, fail, left(남은 일 수)}
 function msEval(c) {
   const m = msDef(c.m); if (!m) return { p: 0, txt: '', fail: true };
-  const tk = todayKey(), s = kdate(c.s), keys = Array.from({ length: m.days }, (_, i) => dkey(addDays(s, i)));
+  const tk = todayKey(), s = kdate(c.s), keys = Array.from({ length: m.days + (c.ext || 0) }, (_, i) => dkey(addDays(s, i)));
   const end = keys[keys.length - 1], over = tk > end, left = over ? 0 : keys.filter(k => k >= tk).length;
   const dmin = k => studiedSec(k) / 60;
   let p = 0, txt = '', done = false, fail = false;
@@ -159,16 +172,23 @@ function msFriend(c) {
   const p = Math.min(1, el * r * 1.15);
   return { p, done: p >= 1 };
 }
+// 도전 하루 연장권: 기간이 끝나서 실패한 도전(매일 하는 도전 제외)을, 끝난 다음 날까지만 하루 늘릴 수 있어요
+function msCanExt(c) {
+  const m = msDef(c.m); if (!m || m.k === 'each' || c.ext || !(D.extTk > 0)) return false;
+  const end = dkey(addDays(kdate(c.s), m.days - 1));
+  return todayKey() === dkey(addDays(kdate(end), 1));
+}
+window.msCanExt = msCanExt;
 const msReward = (c, m) => c.mode === 'friend' && (msFriend(c) || {}).done ? Math.round(m.dia * 1.5) : m.dia;
 const msActive = () => msD().ch.filter(c => c.st === 'on');
 function msClaimable() {
   let n = 0, dia = 0;
-  for (const m of MISSIONS.daily) { const s = msDailyState(m); if (s.done && !s.got) { n++; dia += m.dia; } }
+  for (const m of msToday()) { const s = msDailyState(m); if (s.done && !s.got) { n++; dia += m.dia; } }
   for (const c of msActive()) { const e = msEval(c); if (e.done) { n++; dia += msReward(c, msDef(c.m)); } }
   return { n, dia };
 }
 window.homeMission = function () {
-  const ds = MISSIONS.daily.map(msDailyState), done = ds.filter(s => s.done).length, cl = msClaimable(), act = msActive().length;
+  const ds = msToday().map(msDailyState), done = ds.filter(s => s.done).length, cl = msClaimable(), act = msActive().length;
   return `<div class="hc hms tap" data-pg="ms"><i class="ic">${pgTGT}</i><div class="tx"><b>미션${cl.n ? '<u></u>' : ''}</b><span>오늘의 미션 ${done}/${ds.length}${act ? ` · 도전 ${act}개 진행 중` : ''}</span></div>${cl.n ? `<em class="get">${DIA}+${cl.dia} 받기</em>` : `<svg class="nx" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>`}</div>`;
 };
 const MSV = { tab: 'solo' };
@@ -179,9 +199,10 @@ function renderMs() {
   screen.innerHTML = `<div class="scroll pg"><div class="wrap">
     <div class="head pgh"><button class="bk tap" data-pg="back">${pgBK}</button><span class="tt">미션</span>${pgDia(D.dia)}</div>
     <div class="sec"><b>오늘의 미션</b><span>매일 0시에 새로 시작해요</span></div>
-    <div class="pcard mlist">${MISSIONS.daily.map(m => { const s = msDailyState(m);
+    <div class="pcard mlist">${msToday().map(m => { const s = msDailyState(m);
       return `<div class="mr${s.got ? ' got' : ''}"><div class="tx"><b>${m.n}</b><div class="bar"><i style="width:${s.g ? Math.min(100, s.v / s.g * 100) : 0}%"></i></div><span class="num">${m.k === 'goal' ? (s.g ? `${kdur(s.v)} / ${kdur(s.g)}` : '오늘 계획한 시간이 없어요') : m.k === 'study' ? `${kdur(Math.min(s.v, s.g))} / ${kdur(s.g)}` : `${Math.min(s.v, s.g)} / ${s.g}`}</span></div>
-        ${s.got ? '<em class="ok">받음</em>' : s.done ? `<button class="tap mget" data-md="${m.id}">${DIA}+${m.dia}</button>` : `<em class="rw">${DIA}${m.dia}</em>`}</div>`; }).join('')}</div>
+        ${s.got ? '<em class="ok">받음</em>' : s.done ? `<button class="tap mget" data-md="${m.id}">${DIA}+${m.dia}</button>` : (D.swTk > 0 && !(msD().sw && msD().sw.d === todayKey()) ? `<button class="tap ghost mswp" data-swap="${m.id}">바꾸기</button>` : '') + `<em class="rw">${DIA}${m.dia}</em>`}</div>`; }).join('')}</div>
+    ${D.swTk > 0 ? `<div class="mnote">미션 바꾸기권 ${D.swTk}개 · 오늘 하루 1번, 아직 못 한 미션을 다른 미션으로 바꿀 수 있어요</div>` : ''}
     <div class="sec"><b>도전 미션</b><span>운영자가 준비한 도전이에요</span></div>
     <div class="pseg3 two">${[['solo', '혼자 도전'], ['friend', '친구와 도전']].map(([k, n]) => `<span class="tap${MSV.tab === k ? ' on' : ''}" data-mt="${k}">${n}</span>`).join('')}</div>
     ${MSV.tab === 'friend' ? '<div class="mnote">친구와 같이 도전하면 둘 다 성공했을 때 다이아를 1.5배 받아요. 친구 진행 상황은 서버 연결 전이라 예시예요.</div>' : ''}
@@ -189,7 +210,7 @@ function renderMs() {
       return `<div class="mc${e.fail ? ' fail' : ''}"><div class="mh"><b>${m.n}</b><span>${e.fail ? '실패했어요' : e.done ? '성공!' : `${e.left}일 남음`}</span></div>
         <div class="mp"><small>나</small><div class="bar"><i style="width:${e.p * 100}%"></i></div><em class="num">${e.txt}</em></div>
         ${f ? `<div class="mp fr"><small>${esc(c.f.name.slice(0, 5))}</small><div class="bar"><i style="width:${f.p * 100}%;background:${c.f.color}"></i></div><em class="num">${f.done ? '성공' : Math.round(f.p * 100) + '%'}</em></div>` : ''}
-        <div class="ma">${e.fail ? `<button class="tap ghost" data-mx="${c.id}">지우기</button><button class="tap" data-mr="${c.id}">다시 도전</button>` : e.done ? `<button class="tap" data-mcl="${c.id}">${DIA}+${msReward(c, m)} 받기</button>` : `<span class="rw">성공하면 ${DIA}${c.mode === 'friend' ? `${m.dia}~${Math.round(m.dia * 1.5)}` : m.dia}</span><button class="tap ghost" data-mx="${c.id}">그만두기</button>`}</div></div>`; }).join('')}</div>` : ''}
+        <div class="ma">${e.fail ? `<button class="tap ghost" data-mx="${c.id}">지우기</button>${msCanExt(c) ? `<button class="tap" data-ext="${c.id}">연장권 쓰기 (+1일)</button>` : ''}<button class="tap" data-mr="${c.id}">다시 도전</button>` : e.done ? `<button class="tap" data-mcl="${c.id}">${DIA}+${msReward(c, m)} 받기</button>` : `<span class="rw">성공하면 ${DIA}${c.mode === 'friend' ? `${m.dia}~${Math.round(m.dia * 1.5)}` : m.dia}</span><button class="tap ghost" data-mx="${c.id}">그만두기</button>`}</div></div>`; }).join('')}</div>` : ''}
     <div class="pcard mlist">${MISSIONS.challenge.map(m => `<div class="mr"><div class="tx"><b>${m.n}</b><span>${m.d}</span></div><div class="mrt"><em class="rw">${DIA}${MSV.tab === 'friend' ? Math.round(m.dia * 1.5) : m.dia}</em>${busy.has(m.id) ? '<em class="ok">진행 중</em>' : `<button class="tap mgo" data-ms="${m.id}">도전하기</button>`}</div></div>`).join('')}</div>
     <div class="mnote">도전 미션은 동시에 ${MS_MAX}개까지 할 수 있어요. 도전한 날의 공부도 함께 세요.</div>
     <div style="height:24px"></div>
@@ -231,8 +252,20 @@ window.shopItems = function () {
 
 // ---------- 터치 ----------
 screen.addEventListener('click', e => {
-  const t = e.target.closest('[data-pg],[data-st],[data-sn],[data-mt],[data-md],[data-ms],[data-mcl],[data-mx],[data-mr],[data-frz]'); if (!t) return;
+  const t = e.target.closest('[data-swap],[data-ext],[data-pg],[data-st],[data-sn],[data-mt],[data-md],[data-ms],[data-mcl],[data-mx],[data-mr],[data-frz]'); if (!t) return;
   const ds = t.dataset;
+  if (ds.swap) {
+    if (!(D.swTk > 0) || (msD().sw && msD().sw.d === todayKey())) return;
+    const used = new Set(msToday().map(m => m.id)), pool = MISSIONS.alt.filter(m => !used.has(m.id)), to = pool[Math.floor(Math.random() * pool.length)];
+    if (!to) return;
+    askConfirm('이 미션을 바꾸시겠습니까?', `미션 바꾸기권 1개를 써요 (남은 ${D.swTk}개)`, () => { D.swTk--; msD().sw = { d: todayKey(), from: ds.swap, to: to.id }; save('미션 바꾸기권 사용'); renderKeep(); toast(`'${to.n}'(으)로 바꿨어요`); });
+    return;
+  }
+  if (ds.ext) {
+    const c = msD().ch.find(x => x.id === ds.ext); if (!c || !msCanExt(c)) return;
+    askConfirm('도전을 하루 연장하시겠습니까?', `도전 하루 연장권 1개를 써요 (남은 ${D.extTk}개)`, () => { D.extTk--; c.ext = 1; save('도전 연장권 사용'); renderKeep(); toast('하루 더 도전할 수 있어요'); });
+    return;
+  }
   if (ds.pg) {
     if (ds.pg === 'back') pageBack();
     else if (ds.pg === 'set') sheetProfile();
@@ -241,7 +274,7 @@ screen.addEventListener('click', e => {
   } else if (ds.st) { ST.mode = ds.st; renderMe(); }
   else if (ds.sn) stShift(+ds.sn);
   else if (ds.mt) { MSV.tab = ds.mt; renderMs(); }
-  else if (ds.md) { const m = MISSIONS.daily.find(x => x.id === ds.md), s = m && msDailyState(m); if (!s || !s.done || s.got) return; msD().got[msGotKey(m)] = 1; msGive(m.dia, '미션 보상 · ' + m.n); renderKeep(); toast(`다이아 ${m.dia}개를 받았어요`); }
+  else if (ds.md) { const m = msToday().find(x => x.id === ds.md), s = m && msDailyState(m); if (!s || !s.done || s.got) return; msD().got[msGotKey(m)] = 1; msGive(m.dia, '미션 보상 · ' + m.n); renderKeep(); toast(`다이아 ${m.dia}개를 받았어요`); }
   else if (ds.ms) { if (MSV.tab === 'friend') msPickFriend(ds.ms); else msStart(ds.ms, null); }
   else if (ds.mcl) { const c = msD().ch.find(x => x.id === ds.mcl), m = c && msDef(c.m); if (!c || !msEval(c).done) return; const n = msReward(c, m); c.st = 'claimed'; msGive(n, '도전 보상 · ' + m.n); renderKeep(); toast(`도전 성공! 다이아 ${n}개를 받았어요`); }
   else if (ds.mx) { const c = msD().ch.find(x => x.id === ds.mx); if (!c) return; const go = () => { c.st = 'gone'; save(); renderKeep(); }; if (msEval(c).fail) go(); else askConfirm('이 도전을 그만두시겠습니까?', '지금까지 진행한 기록은 사라져요', go); }
