@@ -1083,3 +1083,39 @@ input,textarea{user-select:text;-webkit-user-select:text}
 .opv input::-webkit-slider-runnable-track{height:3px;border-radius:2px;background:currentColor;opacity:.35}
 .opv input::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#fff;margin-top:-7.5px;box-shadow:0 1px 4px rgba(0,0,0,.3)}
 .room.tgr .opv{display:none}
+
+/* ===== v0.2.12: 스터디룸 타이머 = 카드 없이 숫자만 (오브처럼), 테마별 색·빛 ===== */
+#app:not(.of) .room:not(.tgr) .timer{background:none;border:none;backdrop-filter:none;-webkit-backdrop-filter:none;padding:0 2px;left:18px;right:18px;bottom:14px;z-index:2;isolation:isolate}
+#app:not(.of) .room:not(.tgr) .timer::before{content:'';position:absolute;z-index:-1;left:-18px;right:-20px;bottom:-14px;top:-56px;background:linear-gradient(to top,rgba(var(--tsc,12,12,22),.62),rgba(var(--tsc,12,12,22),.34) 55%,rgba(var(--tsc,12,12,22),0));pointer-events:none}
+#app:not(.of) .room:not(.tgr) .timer .rowx{align-items:flex-end;gap:14px}
+#app:not(.of) .room:not(.tgr) .timer .sub{font-size:12.5px;font-weight:600;color:rgba(255,255,255,.88);text-shadow:0 1px 6px rgba(0,0,0,.45);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#app:not(.of) .room:not(.tgr) .timer .t{font-size:54px;font-weight:200;letter-spacing:-2px;line-height:1;margin-top:4px;color:var(--tn,#fff);text-shadow:0 0 22px var(--tg,rgba(255,255,255,.35)),0 2px 10px rgba(0,0,0,.3)}
+#app:not(.of) .room:not(.tgr) .pp{width:52px;height:52px;margin-bottom:2px;box-shadow:0 0 0 6px rgba(255,255,255,.1),0 6px 18px rgba(0,0,0,.28)}
+#app:not(.of) .room:not(.tgr) .tmd{margin:0 0 6px}
+#app:not(.of) .room:not(.tgr) .tms{background:rgba(10,10,22,.3);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#app:not(.of) .room:not(.tgr) .pmc{text-shadow:0 1px 6px rgba(0,0,0,.5);color:rgba(255,255,255,.9)}
+#app:not(.of) .room:not(.tgr) .chipsd{margin-bottom:8px}
+#app:not(.of) .room:not(.tgr) .chipsd span{background:rgba(10,10,22,.3);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);color:rgba(255,255,255,.88);padding:6px 10px;font-size:12px}
+#app:not(.of) .room:not(.tgr) .chipsd span.on{background:rgba(255,255,255,.92);color:#1F2A44;box-shadow:none}
+#app:not(.of) .room:not(.tgr) .lkapps{margin:10px -4px 0;gap:10px}
+#app:not(.of) .room:not(.tgr) .lkapps span{padding:0;background:none;font-size:0;gap:0}
+#app:not(.of) .room:not(.tgr) .lkapps img{width:30px;height:30px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+#app:not(.of) .room:not(.tgr) .lkln{border-top:none;margin-top:6px;padding-top:0;opacity:.8;text-shadow:0 1px 5px rgba(0,0,0,.5)}
+/* 테마별 숫자 색(--tn) · 빛(--tg) · 아래 그늘(--tsc) */
+.rt-lofi{--tn:#FFF4E6;--tg:rgba(240,180,112,.55);--tsc:22,20,38}
+.rt-cherry{--tn:#FFF5F7;--tg:rgba(255,170,190,.6);--tsc:70,40,52}
+.rt-forest{--tn:#FFF6E4;--tg:rgba(255,196,110,.55);--tsc:34,26,18}
+.rt-sea{--tn:#F2FBFF;--tg:rgba(120,200,235,.6);--tsc:20,52,72}
+.rt-snow{--tn:#F4F8FF;--tg:rgba(170,200,255,.6);--tsc:20,28,48}
+.rt-dok{--tn:#FFF3E0;--tg:rgba(255,190,110,.55);--tsc:16,20,40}
+.rt-myroom{--tn:#FFF3EA;--tg:rgba(255,160,110,.6);--tsc:58,34,48}
+.rt-white{--tn:#FFFFFF;--tg:rgba(255,236,200,.55);--tsc:60,56,52}
+.rt-black{--tn:#F2F2F5;--tg:rgba(200,210,255,.4);--tsc:10,10,14}
+.rt-green{--tn:#F4FFF0;--tg:rgba(170,220,150,.55);--tsc:28,40,24}
+.rt-magic{--tn:#FBF5FF;--tg:rgba(200,160,255,.65);--tsc:28,20,48}
+.rt-space{--tn:#F0FAFF;--tg:rgba(120,210,255,.6);--tsc:18,26,48}
+.rt-deep{--tn:#EFFFFD;--tg:rgba(100,230,220,.6);--tsc:6,34,44}
+.rt-sky{--tn:#FFF8EC;--tg:rgba(255,200,130,.6);--tsc:58,52,92}
+#app:not(.of) .room:not(.tgr) .lkapps{display:inline-flex;vertical-align:middle;max-width:calc(100% - 44px)}
+#app:not(.of) .room:not(.tgr) .lkapps+.lkln{display:inline-flex;vertical-align:middle;margin:10px 0 0 6px;width:auto;padding:7px 9px;border-radius:999px;background:rgba(10,10,22,.3);opacity:.9}
+#app:not(.of) .room:not(.tgr) .lkapps+.lkln span{display:none}
