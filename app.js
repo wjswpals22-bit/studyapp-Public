@@ -1,7 +1,7 @@
 'use strict';
 document.head.insertAdjacentHTML('beforeend', `<style>${orbCss()}</style>`);
 /* =========================================================
-   공부어플 — 홈 / 플래너 / 스터디룸 / 상점 / 커뮤니티
+   채움 — 홈 / 플래너 / 스터디룸 / 상점 / 커뮤니티
    모든 데이터는 기기 안(localStorage)에 저장됨
    ========================================================= */
 
@@ -28,7 +28,7 @@ try {
 if (!D) { D = defaults(); window._src = '처음 시작'; }
 if (D.roomTheme === 'train') D.roomTheme = 'lofi'; // 기차 테마 삭제 (v0.1.24) → 기록은 그대로, 테마만 로파이로
 // 다이아·구매·적용 테마가 바뀔 때마다 기록 (원인 추적용, 내 정보의 앱 버전 줄을 누르면 보임)
-const APPV = '0.2.13';
+const APPV = '0.2.14';
 let _snap = null;
 const snapOf = () => ({ dia: D.dia, th: D.roomTheme || 'lofi', own: (D.owned || []).join(',') });
 function logChange(why) {
