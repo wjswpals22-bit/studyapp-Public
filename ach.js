@@ -200,14 +200,14 @@ function acOpen(from) { acHolders(); ACV.from = from || R.page || null; R.page =
 window.acOpen = acOpen;
 
 // 받기 (한 도전과제 / 모두)
-function acClaim(ids) {
+function acClaim(ids, quiet) {
   const S = acStats(); let n = 0, dia = 0, last = null; const keys = [];
   for (const a of ACH) { if (ids && !ids.includes(a.id)) continue; const s = acState(a, S); for (let i = s.got; i < s.reached; i++) { n++; dia += AC_RW[i]; keys.push(a.id + '|' + i); if (!last || i > last.i) last = { a, i }; } if (s.pend) acD().got[a.id] = s.reached; }
-  if (!n) return;
+  if (!n) return null;
   D.dia += dia; if (last && !acTitle()) acD().title = last.a.id + '|' + last.i; // 단 칭호가 없으면 받은 것 중 가장 높은 단계를 바로 달아 줌
   save('도전과제 보상');
   renderKeep();
-  acPop(last, n, dia);
+  if (quiet) acNotice(last, n, dia); else acPop(last, n, dia);
   if (acOn()) Promise.all(keys.map(k => acSrv().first(k).then(r => r && r.first ? k : null).catch(() => null))).then(L => {
     const F = L.filter(Boolean); if (!F.length) return;
     acD().first = acD().first || {}; F.forEach(k => { acD().first[k] = 1; (acD().fh = acD().fh || {})[k] = (D.me && D.me.name) || '나'; });
@@ -348,13 +348,24 @@ save = function (why) {
 };
 
 // ---------- 새로 달성하면 알려 주기 ----------
-function acCheck() {
-  const A = acD(), S = acStats(), seen = A.seen;
-  const now = {}; for (const a of ACH) now[a.id] = acState(a, S).reached;
-  if (!seen) { A.seen = now; save(); const n = Object.values(now).reduce((x, y) => x + y, 0); if (n) setTimeout(() => toast(`도전과제가 생겼어요 · 이미 칭호 ${n}개를 받을 수 있어요`), 900); return; }
-  let hit = null;
-  for (const a of ACH) if (now[a.id] > (seen[a.id] || 0)) { hit = { a, i: now[a.id] - 1 }; seen[a.id] = now[a.id]; }
-  if (hit) { save(); toast(`도전과제 달성 · '${hit.a.t[hit.i][1]}' 칭호를 받을 수 있어요`); if (R.page === 'me' || R.page === 'ms') renderKeep(); }
+function acCheck() { // 달성하면 바로 자동으로 받고, 화면 아래에 알림 (확인을 누르면 닫힘)
+  const A = acD(), S = acStats();
+  if (!A.seen) A.seen = {};
+  const hits = [];
+  for (const a of ACH) { const r = acState(a, S).reached; if (r > (A.seen[a.id] || 0)) { hits.push(a.id); A.seen[a.id] = r; } }
+  const pend = ACH.filter(a => { const s = acState(a, S); return s.pend > 0; }).map(a => a.id);
+  if (!pend.length) { if (hits.length) save(); return; }
+  acClaim(pend, true);
+}
+// 화면 아래 알림 카드
+function acNotice(last, n, dia) {
+  const T = AC_TIER[last.i], on = acD().title === last.a.id + '|' + last.i;
+  let el = document.getElementById('acnote');
+  if (!el) { el = document.createElement('div'); el.id = 'acnote'; document.body.appendChild(el); }
+  el.style.setProperty('--tc', T.c); el.style.setProperty('--td', T.d);
+  el.innerHTML = `<div class="in">${acMedal(last.a.g, last.i, 44)}<div class="tx"><small>칭호 획득${n > 1 ? ` · ${n}개` : ''}</small><b>${esc(last.a.t[last.i][1])}</b><span>${DIA}+${diaFmt(dia)}${on ? ' · 닉네임 아래에 달았어요' : ''}</span></div><button class="tap" id="acok">확인</button></div>`;
+  el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+  el.querySelector('#acok').onclick = () => { el.classList.remove('on'); };
 }
 let acLast = 0;
 const acRender0 = render;
@@ -445,6 +456,16 @@ setTimeout(acJoin, 1200); // 로그인돼 있으면 입학식 칭호 (서버 붙
 .acpop span{position:relative;display:flex;align-items:center;gap:3px;font-size:13px;color:#6B7684;margin-top:8px}
 .acpop span .dia{width:15px;height:15px}
 .acpop span em{font-style:normal;font-weight:800;color:#3E8FC9}
+#acnote{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;transform:translateY(140%);opacity:0;transition:transform .35s cubic-bezier(.2,1.2,.4,1),opacity .25s;pointer-events:none}
+#acnote.on{transform:none;opacity:1;pointer-events:auto}
+#acnote .in{display:flex;align-items:center;gap:12px;background:#fff;border-radius:20px;padding:12px 12px 12px 14px;box-shadow:0 10px 30px rgba(20,28,48,.22),0 0 0 1.5px color-mix(in srgb,var(--tc) 45%,transparent)}
+#acnote .acm{flex:none;animation:acpop .5s cubic-bezier(.2,1.6,.4,1) both}
+#acnote .tx{flex:1;min-width:0}
+#acnote small{display:block;font-size:11.5px;font-weight:700;color:var(--td)}
+#acnote b{display:block;font-size:16px;font-weight:800;letter-spacing:-.4px;color:#191F28;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#acnote span{display:flex;align-items:center;gap:2px;font-size:11.5px;color:#6B7684;margin-top:1px}
+#acnote span .dia{width:12px;height:12px}
+#acnote button{height:38px;padding:0 16px;border-radius:12px;background:#1F2A44;color:#fff;font-size:14px;font-weight:700;border:0;font-family:inherit;flex:none}
 .acchip.first{background:#1F2A44;border-color:#1F2A44;padding-left:7px}
 .acchip.first b{color:#F3C969}
 .acchip.join{--tc:#E3B13B;--td:#9A7012}

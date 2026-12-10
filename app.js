@@ -28,7 +28,7 @@ try {
 if (!D) { D = defaults(); window._src = '처음 시작'; }
 if (D.roomTheme === 'train') D.roomTheme = 'lofi'; // 기차 테마 삭제 (v0.1.24) → 기록은 그대로, 테마만 로파이로
 // 다이아·구매·적용 테마가 바뀔 때마다 기록 (원인 추적용, 내 정보의 앱 버전 줄을 누르면 보임)
-const APPV = '0.2.17';
+const APPV = '0.2.18';
 let _snap = null;
 const snapOf = () => ({ dia: D.dia, th: D.roomTheme || 'lofi', own: (D.owned || []).join(',') });
 function logChange(why) {
@@ -151,14 +151,15 @@ function pomoTick() { // 집중/휴식이 끝났는지 시각 기준으로 확�
   if (D.pbrk && now >= D.pbrk.end) { // 휴식 끝: 다음 집중은 ▶를 눌러야 시작
     const b = D.pbrk; D.pbrk = null; save(); native('breakStop');
     toast('휴식 끝! ▶를 눌러 다음 집중을 시작하세요');
-    if (!app || now - b.end < 5000) pomoAlert();
+    if (!app || now - b.end < 5000) pomoAlert('break');
     return true;
   }
   return false;
 }
 let _actx = null;
-function pomoAlert() { // 짧은 진동 + 알림음
-  try { navigator.vibrate && navigator.vibrate([180, 90, 180]); } catch (e) { }
+function pomoAlert(kind) { // 세게 여러 번 진동 + 알림음 (앱은 휴대폰 진동을 직접 씀)
+  if (window.Android && window.Android.buzz) native('buzz', kind || 'focus');
+  else try { navigator.vibrate && navigator.vibrate(kind === 'break' ? [700, 250, 700, 250, 700, 250, 700, 250, 700, 250, 1000] : [500, 250, 500, 250, 500]); } catch (e) { }
   try {
     _actx = _actx || new (window.AudioContext || window.webkitAudioContext)();
     [0, .22].forEach((d, k) => { const o = _actx.createOscillator(), g = _actx.createGain(), t = _actx.currentTime + d; o.frequency.value = k ? 1046 : 784; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.25, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + .35); o.connect(g).connect(_actx.destination); o.start(t); o.stop(t + .4); });
