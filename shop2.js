@@ -383,6 +383,7 @@ new MutationObserver(() => s2Deco2()).observe(screen, { childList: true, subtree
 .s2fbtn{font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:8px;background:#EEF1F5;color:#4A5468;display:inline-flex;align-items:center;gap:2px}
 .s2fbtn.on{background:#1F2A44;color:#fff}.s2fbtn.buy{background:#EAF5FD;color:#2F7DB8}.s2fbtn .dia{width:12px;height:12px}
 .s2rg{position:absolute;left:-14%;top:-14%;width:128%;height:128%;pointer-events:none;overflow:visible}
+.av>svg.s2rg,.av.big>svg.s2rg,.fav>svg.s2rg,#screen .av>svg.s2rg{position:absolute!important;left:-14%!important;top:-14%!important;width:128%!important;height:128%!important;max-width:none!important;display:block}
 .av.s2f,.fav.s2f{position:relative;overflow:visible!important}
 .av.s2f>img,.av.s2f>svg:not(.s2rg){border-radius:50%}
 .av>svg.gcs,.fav>svg.gcs,.av.big>svg.gcs{width:100%;height:100%;border-radius:50%;display:block}
