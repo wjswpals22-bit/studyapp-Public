@@ -28,7 +28,7 @@ try {
 if (!D) { D = defaults(); window._src = '처음 시작'; }
 if (D.roomTheme === 'train') D.roomTheme = 'lofi'; // 기차 테마 삭제 (v0.1.24) → 기록은 그대로, 테마만 로파이로
 // 다이아·구매·적용 테마가 바뀔 때마다 기록 (원인 추적용, 내 정보의 앱 버전 줄을 누르면 보임)
-const APPV = '0.2.15';
+const APPV = '0.2.16';
 let _snap = null;
 const snapOf = () => ({ dia: D.dia, th: D.roomTheme || 'lofi', own: (D.owned || []).join(',') });
 function logChange(why) {
@@ -374,9 +374,15 @@ const $ = s => document.querySelector(s);
 const screen = $('#screen');
 function go(tab) { if (tab === 'community' && typeof C !== 'undefined') { C.post = null; C.write = null; } R.page = null; R.tab = tab; R.day = null; R.shopCat = null; R.dmode = 'plan'; render(); }
 function openDay(k) { R.tab = 'planner'; R.day = k; R.dmode = 'plan'; const d = kdate(k); R.calY = d.getFullYear(); R.calM = d.getMonth(); render(); }
+let lockFrom = null; // 공부 중에는 스터디룸에서 못 나감 (멈춰야 나갈 수 있음)
 function render() {
+  if (D.running && (R.tab !== 'room' || R.page)) {
+    if (lockFrom === 'room') toast('공부 중에는 스터디룸을 나갈 수 없어요 · 먼저 공부를 멈춰주세요');
+    R.tab = 'room'; R.page = null; R.day = null; R.shopCat = null;
+  }
+  lockFrom = R.tab;
   setAV();
-  $('#tab').innerHTML = TABS.map(([k, n, p]) => `<div class="tb tap${R.tab === k ? ' on' : ''}" data-tab="${k}"><svg viewBox="0 0 24 24">${p}</svg>${n}</div>`).join('');
+  $('#tab').innerHTML = TABS.map(([k, n, p]) => `<div class="tb tap${R.tab === k ? ' on' : ''}${D.running && k !== 'room' ? ' lk' : ''}" data-tab="${k}"><svg viewBox="0 0 24 24">${p}</svg>${n}</div>`).join('');
   const dark = R.tab === 'room' && !R.page, th = curTheme();
   native('setStatusBar', dark ? th.bg : '#F2F4F6', dark ? th.light : true);
   document.querySelector('meta[name=theme-color]').content = dark ? th.bg : '#F2F4F6';

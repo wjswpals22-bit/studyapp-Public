@@ -36,6 +36,7 @@ const ACG = {
   flag: '<path d="M6 21V4M6 4.5h11l-2.2 4 2.2 4H6"/>',
   school: '<path d="M3 9.5L12 5l9 4.5-9 4.5z"/><path d="M7 11.6v4.2c0 1.2 2.2 2.7 5 2.7s5-1.5 5-2.7v-4.2M21 9.5v5"/>',
   crown: '<path d="M4 17.5L3 8l5 4 4-6.5 4 6.5 5-4-1 9.5z"/><path d="M5 20.5h14"/>',
+  gem: '<path d="M7 4.5h10l4 5-9 10.5L3 9.5z"/><path d="M3 9.5h18M9.5 4.5 12 9.5l2.5-5M12 9.5V20"/>',
   trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5.2a3 3 0 0 0 3.1 4M16 6h2.8a3 3 0 0 1-3.1 4M12 13v3.5M8.5 20.5h7M10 16.5h4v4h-4z"/>',
 };
 
@@ -56,9 +57,10 @@ const ACH = [
   { id: 'goal', cat: '계획', g: 'target', n: '목표 달성', d: '그날 계획한 공부시간을 다 채운 날', f: d_, t: [[1, '첫 목표 달성'], [7, '약속 지키는 사람'], [30, '계획대로 되는 사람'], [100, '계획의 달인']] },
   { id: 'diary', cat: '계획', g: 'book', n: '공부 일기', d: '다이어리를 쓴 날', f: d_, t: [[1, '기록의 시작'], [10, '공부 일기장'], [50, '기록왕']] },
   { id: 'msd', cat: '미션', g: 'flag', n: '오늘의 미션', d: '오늘의 미션 보상을 받은 횟수', f: n_, t: [[5, '미션 입문'], [30, '미션 해결사'], [100, '미션 마스터'], [300, '미션 수집가']] },
+  { id: 'spend', cat: '상점', g: 'gem', n: '다이아 쓰기', d: '상점에서 다이아를 1개라도 쓰면 받아요', f: k_, t: [[1, '첫 지름']] },
   { id: 'msc', cat: '미션', g: 'trophy', n: '도전 미션 성공', d: '도전 미션을 성공한 횟수', f: n_, t: [[1, '도전자'], [5, '도전 정복자'], [15, '불굴의 도전자']] },
 ];
-const AC_CATS = ['공부 시간', '꾸준함', '집중', '시간대', '계획', '미션'];
+const AC_CATS = ['상점', '공부 시간', '꾸준함', '집중', '시간대', '계획', '미션'];
 const acById = id => ACH.find(a => a.id === id);
 
 // ---------- 저장 ----------
@@ -102,7 +104,7 @@ function acStats() {
   // 도전 미션 성공: mission.js 가 오래된 도전을 지우므로 받은 것들의 id 를 따로 모아 둠
   const cid = acD().cid; for (const c of ms.ch || []) if (c.st === 'claimed' && !cid.includes(c.id)) cid.push(c.id);
   return {
-    tot: tot / 3600, day: dmax / 3600, sit, week: Math.max(0, ...Object.values(wk)) / 3600, str: best, days, wknd,
+    spend: acD().spent || 0, tot: tot / 3600, day: dmax / 3600, sit, week: Math.max(0, ...Object.values(wk)) / 3600, str: best, days, wknd,
     pomo: D.sessions.filter(r => r.p).length,
     dawn: Object.values(dawn).filter(v => v >= 1200).length, night: Object.values(night).filter(v => v >= 1200).length,
     todo, goal, diary, msd: Object.keys(ms.got || {}).length, msc: cid.length,
@@ -333,6 +335,17 @@ screen.addEventListener('click', e => {
   else if (ds.ac === 'title') acPick();
   else if (ds.ac === 'all') acClaim(null);
 });
+
+// ---------- 다이아 쓴 개수 세기 ----------
+// 처음 한 번: 지금까지의 변경 기록(D._log)에서 다이아가 줄어든 만큼을 더해 둠
+if (acD().spent == null) acD().spent = (D._log || []).reduce((x, l) => x + (l.dia && l.dia[1] < l.dia[0] ? l.dia[0] - l.dia[1] : 0), 0);
+let acDia = D.dia;
+const acSave0 = save;
+save = function (why) {
+  if (typeof D.dia === 'number' && typeof acDia === 'number' && D.dia < acDia) acD().spent = (acD().spent || 0) + (acDia - D.dia);
+  acDia = D.dia; acSave0(why);
+  if (why && acDia !== undefined) setTimeout(acCheck, 30);
+};
 
 // ---------- 새로 달성하면 알려 주기 ----------
 function acCheck() {
