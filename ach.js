@@ -207,7 +207,7 @@ function acClaim(ids, quiet) {
   D.dia += dia; if (last && !acTitle()) acD().title = last.a.id + '|' + last.i; // 단 칭호가 없으면 받은 것 중 가장 높은 단계를 바로 달아 줌
   save('도전과제 보상');
   renderKeep();
-  if (quiet) acNotice(last, n, dia); else acPop(last, n, dia);
+  acPop(last, n, dia, quiet);
   if (acOn()) Promise.all(keys.map(k => acSrv().first(k).then(r => r && r.first ? k : null).catch(() => null))).then(L => {
     const F = L.filter(Boolean); if (!F.length) return;
     acD().first = acD().first || {}; F.forEach(k => { acD().first[k] = 1; (acD().fh = acD().fh || {})[k] = (D.me && D.me.name) || '나'; });
@@ -215,13 +215,13 @@ function acClaim(ids, quiet) {
   });
 }
 // 받았을 때 축하 시트
-function acPop(last, n, dia) {
+function acPop(last, n, dia, auto) {
   const T = AC_TIER[last.i], on = acD().title === last.a.id + '|' + last.i;
   const w = openSheet(`<div class="acpop" style="--tc:${T.c};--td:${T.d}">
     <div class="rays"></div>${acMedal(last.a.g, last.i, 84)}
     <small>${last.a.n} · ${T.n}</small><b>${esc(last.a.t[last.i][1])}</b>
     <span>${n > 1 ? `칭호 ${n}개를 받았어요 · ` : ''}${DIA}<em class="num">+${diaFmt(dia)}</em></span></div>
-    <div class="btns"><div class="btn ghost tap" data-close>닫기</div><div class="btn tap" id="acwear" style="flex:1.4">${on ? '닉네임 아래에 달았어요' : '이 칭호 달기'}</div></div>`);
+    <div class="btns"><div class="btn ghost tap" data-close>${auto ? '확인' : '닫기'}</div><div class="btn tap" id="acwear" style="flex:1.4">${on ? '닉네임 아래에 달았어요' : '이 칭호 달기'}</div></div>`);
   w.querySelector('#acwear').onclick = () => { acD().title = last.a.id + '|' + last.i; save('칭호 달기'); closeSheet(); renderKeep(); toast('칭호를 달았어요'); };
 }
 // 최초의 1인 축하
@@ -348,7 +348,8 @@ save = function (why) {
 };
 
 // ---------- 새로 달성하면 알려 주기 ----------
-function acCheck() { // 달성하면 바로 자동으로 받고, 화면 아래에 알림 (확인을 누르면 닫힘)
+function acCheck() { // 달성하면 바로 자동으로 받고, 받기 눌렀을 때와 같은 축하 시트를 띄움
+  if (sheetStack.length || document.hidden) return; // 다른 창이 열려 있으면 닫힌 뒤에
   const A = acD(), S = acStats();
   if (!A.seen) A.seen = {};
   const hits = [];
@@ -367,6 +368,9 @@ function acNotice(last, n, dia) {
   el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
   el.querySelector('#acok').onclick = () => { el.classList.remove('on'); };
 }
+const acClose0 = closeSheet; // 창이 닫히면 밀린 칭호를 다시 확인
+closeSheet = function (instant) { const r = acClose0(instant); if (r && !instant) setTimeout(() => { if (!sheetStack.length) acCheck(); }, 450); return r; };
+document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(acCheck, 600); });
 let acLast = 0;
 const acRender0 = render;
 render = function () { acRender0(); if (Date.now() - acLast > 3000) { acLast = Date.now(); setTimeout(acCheck, 50); } };
