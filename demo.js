@@ -65,9 +65,9 @@ if (!Srv.ready) (() => {
   Srv.joinGroup = async () => { throw new Error('서버 연결 후에 참가할 수 있어요'); };
   Srv.leaveGroup = async () => { throw new Error('미리보기 방은 나갈 수 없어요'); };
   Srv.login = () => toast('서버 연결 후에 로그인할 수 있어요');
-  // 그룹방 가상 상태: 공부 중 7명, 쉬는 중 1명, 오프라인 1명. 3명은 카메라
+  // 그룹방 가상 상태: 공부 중 7명, 쉬는 중 1명, 오프라인 1명
   const ST = [['on', '영어 단어 3회독', 52], ['on', '수학 기출 2회차', 31], ['on', '국어 비문학', 18], ['on', '물리 오답노트', 74], ['rest'], ['on', '자유 공부', 9], ['on', '코딩 테스트', 44], ['on', '한국사 요약', 22], null];
-  const CAM = { d2: 'img/demo_cam1.jpg', d4: 'img/demo_cam2.jpg', d7: 'img/demo_cam3.jpg' };
+  const CAM = {};
   const t0 = Date.now();
   const RM = { gid: G.id, ps: {}, cams: {}, joined: true };
   DMP.slice(0, 9).forEach((p, i) => {

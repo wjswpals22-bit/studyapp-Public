@@ -28,7 +28,7 @@ try {
 if (!D) { D = defaults(); window._src = '처음 시작'; }
 if (D.roomTheme === 'train') D.roomTheme = 'lofi'; // 기차 테마 삭제 (v0.1.24) → 기록은 그대로, 테마만 로파이로
 // 다이아·구매·적용 테마가 바뀔 때마다 기록 (원인 추적용, 내 정보의 앱 버전 줄을 누르면 보임)
-const APPV = '0.2.21';
+const APPV = '0.2.22';
 let _snap = null;
 const snapOf = () => ({ dia: D.dia, th: D.roomTheme || 'lofi', own: (D.owned || []).join(',') });
 function logChange(why) {
@@ -380,13 +380,13 @@ function plSwitch() {
 const R = { tab: 'home', day: null, shopCat: null, dmode: 'plan', calY: new Date().getFullYear(), calM: new Date().getMonth() };
 const $ = s => document.querySelector(s);
 const screen = $('#screen');
-function go(tab) { if (tab === 'community' && typeof C !== 'undefined') { C.post = null; C.write = null; } R.page = null; R.tab = tab; R.day = null; R.shopCat = null; R.dmode = 'plan'; render(); }
+function go(tab) { if (tab === 'community' && typeof C !== 'undefined') { C.post = null; C.write = null; } if (tab === 'room' && R.tab !== 'room') D.roomView = 'me'; R.page = null; R.tab = tab; R.day = null; R.shopCat = null; R.dmode = 'plan'; render(); }
 function openDay(k) { R.tab = 'planner'; R.day = k; R.dmode = 'plan'; const d = kdate(k); R.calY = d.getFullYear(); R.calM = d.getMonth(); render(); }
 let lockFrom = null; // 공부 중에는 스터디룸에서 못 나감 (멈춰야 나갈 수 있음)
 function render() {
   if (D.running && (R.tab !== 'room' || R.page)) {
     if (lockFrom === 'room') toast('공부 중에는 스터디룸을 나갈 수 없어요 · 먼저 공부를 멈춰주세요');
-    R.tab = 'room'; R.page = null; R.day = null; R.shopCat = null;
+    if (R.tab !== 'room') D.roomView = 'me'; R.tab = 'room'; R.page = null; R.day = null; R.shopCat = null;
   }
   lockFrom = R.tab;
   setAV();
@@ -792,7 +792,7 @@ function renderRoom() {
   const subT = pb ? `${pb.long ? '긴 휴식' : '휴식'} 중 · 끝나면 진동으로 알려 드려요` : ready ? `휴식 끝 · ▶를 눌러 집중 ${D.pomoN + 1}/${pc.n} 시작` : (pr ? `집중 ${pr.i}/${pc.n} · ` : '') + (D.running ? esc(runLabel) : (po ? esc(po.label) : '자유 공부')) + ' · 오늘 ' + hms(studiedSec(todayKey()));
   const nowL = pb ? `${pb.long ? '긴 휴식' : '휴식'} 남은 시간` : pr ? `집중 ${pr.i}/${pc.n} 남은 시간 · ${esc(runLabel)}` : D.running ? '지금 · ' + esc(runLabel) : isPomo() ? '뽀모도로 집중' : '지금';
   screen.innerHTML = `<div class="scroll room${D.running ? ' run' : ''}" style="overflow:hidden"><div class="art"${isOrb(rk) ? '' : ` data-img="${myRoomImg(rk)}" style="background-image:url(${myRoomImg(rk)})"`}></div>${lvChip()}
-    <div class="head"><span class="tt" style="color:#fff">스터디룸</span><div class="rvt">${[['me', '내 방'], ['group', '같이']].map(([k, n]) => `<span class="tap${(D.roomView || 'group') === k ? ' on' : ''}" data-rv="${k}">${n}</span>`).join('')}</div><div class="av tap" data-act="profile">${AV}</div></div>
+    <div class="head"><span class="tt" style="color:#fff">스터디룸</span><div class="rvt">${[['me', '내 방'], ['group', '같이']].map(([k, n]) => `<span class="tap${(D.roomView || 'me') === k ? ' on' : ''}" data-rv="${k}">${n}</span>`).join('')}</div><div class="av tap" data-act="profile">${AV}</div></div>
     <div class="timer">
       ${D.running ? '' : `<div class="tmd"><div class="tms">${[['sw', '스톱워치'], ['pomo', '뽀모도로']].map(([k, n]) => `<span class="tap${(D.tmode || 'sw') === k ? ' on' : ''}" data-tm="${k}">${n}</span>`).join('')}</div>${isPomo() ? `<span class="tap pmc" data-act="pomocfg">집중 ${pc.f}분 · 휴식 ${pc.b}분 ›</span>` : ''}</div>`}
       ${D.running || !opts.length ? '' : `<div class="chipsd">${opts.map(o => `<span class="tap${o.key === roomPick ? ' on' : ''}" data-pick="${o.key}" style="--c:${o.s.c}"><i></i><em>${esc(o.label)}</em></span>`).join('')}</div>`}

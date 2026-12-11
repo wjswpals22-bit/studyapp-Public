@@ -19,7 +19,7 @@ const GR = {
 const grCOL = ['#E9A58A', '#9DB9EE', '#93CFA8', '#B9A6E8', '#F2C878', '#8ECFD0', '#F0A8C8', '#B5BEC9'];
 const grColor = id => grCOL[[...String(id)].reduce((a, c) => a + c.charCodeAt(0), 0) % grCOL.length];
 const grMe = () => Srv.user && Srv.user.id;
-const grCamOn = () => D.camMode === 'cam';
+const grCamOn = () => false; // 카메라 기능 뺌 (v0.2.22)
 
 // ---------- 프로필 동그라미 (서버의 avatar: 'pfp:<뽑기 id>' | 작은 사진 | 없음) ----------
 function grAv(av, nick, id, sz) {
@@ -90,7 +90,7 @@ renderRoom = function () {
   if (t) t.innerHTML = grViews();
 };
 window.renderRoom = renderRoom;
-const grViews = () => [['me', '내 방'], ['group', '같이'], ['rank', '랭킹']].map(([k, n]) => `<span class="tap${(D.roomView || 'group') === k ? ' on' : ''}" data-rv="${k}">${n}</span>`).join('');
+const grViews = () => [['me', '내 방'], ['group', '같이'], ['rank', '랭킹']].map(([k, n]) => `<span class="tap${(D.roomView || 'me') === k ? ' on' : ''}" data-rv="${k}">${n}</span>`).join('');
 
 // ---------- 같이 (그룹 공부방) ----------
 async function grLoadGroups(force) {
@@ -123,7 +123,7 @@ function grTiles() {
 }
 const grSess = x => x.st === 'on' && x.start ? Math.max(0, (Date.now() - x.start) / 1000) : 0;
 function grThImg(k, me) { const t = THEMES.find(x => x.k === k) ? k : 'lofi'; return me ? myRoomImg(t) : roomImg(t); }
-function grCamImg(id) { const RM = Srv.roomState(), c = RM && RM.cams[id]; return c && Date.now() - c.t < 45e3 ? c.j : null; }
+function grCamImg(id) { return null; const RM = Srv.roomState(), c = RM && RM.cams[id]; return c && Date.now() - c.t < 45e3 ? c.j : null; }
 function grTileHtml(x, span) {
   const b = GR.bub[x.id] && GR.bub[x.id].until > Date.now() ? `<span class="bub">${GR.bub[x.id].e}</span>` : '';
   const ci = !x.me && x.cam && x.st !== 'off' ? grCamImg(x.id) : null;
@@ -150,7 +150,7 @@ function grCard(html) { return `<div class="grcard">${html}</div>`; }
 async function roomTogether() {
   const room = screen.querySelector('.room'); if (!room) return;
   grTrack();
-  if ((D.roomView || 'group') !== 'group') { grCamStop(); return; }
+  if ((D.roomView || 'me') !== 'group') { grCamStop(); return; }
   let g = room.querySelector('.lgrid');
   if (!g) { g = document.createElement('div'); g.className = 'lgrid'; room.appendChild(g); }
   let h = room.querySelector('.lhd'); if (!h) { h = document.createElement('div'); h.className = 'lhd'; room.querySelector('.head').after(h); }
@@ -166,12 +166,12 @@ async function roomTogether() {
   if (GR.gid !== gr.id) { GR.gid = gr.id; GR.mem = []; GR.memAt = 0; }
   Srv.room(gr.id); grTrack(true);
   await grLoadMembers();
-  if (!screen.contains(room) || (D.roomView || 'group') !== 'group') return;
+  if (!screen.contains(room) || (D.roomView || 'me') !== 'group') return;
   const L = grOrder(grTiles()), on = L.filter(x => x.st === 'on').length, live = L.filter(x => x.st !== 'off').length;
   const n = Math.min(10, L.length), spans = GR_L[n].flat();
   g.className = 'lgrid gsplit'; g.style.gridTemplateRows = GR_R[n].map(x => x + 'fr').join(' ');
   h.innerHTML = `<span class="tap grsel" data-ga="groups"><b>${esc(gr.name)}</b><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></span><span class="grst"><i></i>${Srv.demo ? '미리보기 · ' : ''}공부 중 ${on} · ${live}/${gr.members}명</span>
-    <span class="tap grpill" data-ga="cam">${grCamOn() ? '카메라' : '테마'}</span><span class="tap grpill" data-ga="rank">랭킹</span>`;
+    <span class="tap grpill" data-ga="rank">랭킹</span>`;
   g.innerHTML = L.slice(0, 10).map((x, i) => grTileHtml(x, spans[i])).join('');
   if (grCamOn()) grCamStart(); else grCamStop();
   grCamMount();
@@ -184,13 +184,13 @@ function grTrack(force) {
   const s = grMyState();
   if (force || !GR._tAt || Date.now() - GR._tAt > 15e3 || (GR._tSt !== s.st)) { GR._tAt = Date.now(); GR._tSt = s.st; Srv.track(s); }
 }
-Srv.on('presence', () => { if (R.tab === 'room' && (D.roomView || 'group') === 'group') { grLoadMembers(); grRefresh(); } if (GR.fr) grFrRefresh(); if (grCamOn() && GR.cam) setTimeout(grCamSend, 800); });
+Srv.on('presence', () => { if (R.tab === 'room' && (D.roomView || 'me') === 'group') { grLoadMembers(); grRefresh(); } if (GR.fr) grFrRefresh(); if (grCamOn() && GR.cam) setTimeout(grCamSend, 800); });
 Srv.on('cam', id => { const el = screen.querySelector(`.ltile[data-gt="${id}"]`); if (el && R.tab === 'room') grRefresh(); if (GR.fr === id) grFrRefresh(); });
 Srv.on('cheer', p => { GR.bub[p.from] = { e: p.e, until: Date.now() + 5000 }; toast(`${p.nick || '친구'}님이 응원을 보냈어요 ${p.e}`); grRefresh(); });
 Srv.on('auth', () => { Srv._groups = null; GR.gid = null; GR.mem = []; GR.rk.rows = null; GR.rk.key = ''; if (R.tab === 'room') render(); });
 let grRT = 0;
 function grRefresh() { // 칸만 다시 그림 (너무 자주 안 하게)
-  clearTimeout(grRT); grRT = setTimeout(() => { if (R.tab === 'room' && (D.roomView || 'group') === 'group' && !GR.fr) roomTogether(); }, 120);
+  clearTimeout(grRT); grRT = setTimeout(() => { if (R.tab === 'room' && (D.roomView || 'me') === 'group' && !GR.fr) roomTogether(); }, 120);
 }
 setInterval(() => {
   if (R.tab !== 'room') return;
@@ -202,7 +202,7 @@ setInterval(() => {
 }, 1000);
 
 // ---------- 카메라 (내 칸에 실시간, 그룹에는 10초마다 작은 사진) ----------
-async function grCamStart() {
+async function grCamStart() { return;
   if (GR.cam || GR._camBusy) return;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('이 기기에서는 카메라를 쓸 수 없어요'); D.camMode = 'theme'; save(); return; }
   GR._camBusy = true;
@@ -398,7 +398,6 @@ screen.addEventListener('click', e => {
   if (ga) {
     const a = ga.dataset.ga;
     if (a === 'new') return sheetNewGroup(); if (a === 'join') return sheetJoin(); if (a === 'groups') return sheetGroups();
-    if (a === 'cam') return grCamToggle();
     if (a === 'rank') { GR.rk.scope = GR.gid || 'all'; D.roomView = 'rank'; save(); grCamStop(); render(); return; }
   }
   const t = e.target.closest('[data-gt]');
