@@ -1120,3 +1120,4 @@ input,textarea{user-select:text;-webkit-user-select:text}
 #app:not(.of) .room:not(.tgr) .lkapps+.lkln{display:inline-flex;vertical-align:middle;margin:10px 0 0 6px;width:auto;padding:7px 9px;border-radius:999px;background:rgba(10,10,22,.3);opacity:.9}
 #app:not(.of) .room:not(.tgr) .lkapps+.lkln span{display:none}
 .tb.lk{opacity:.3}
+.grdemo{margin:-2px 0 10px;text-align:center;font-size:11.5px;color:#8A94A6}

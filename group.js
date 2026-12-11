@@ -156,7 +156,7 @@ async function roomTogether() {
   let h = room.querySelector('.lhd'); if (!h) { h = document.createElement('div'); h.className = 'lhd'; room.querySelector('.head').after(h); }
   const tm = room.querySelector('.timer'); if (tm) g.style.bottom = (tm.offsetHeight + 28) + 'px';
   // 서버 없음 / 로그인 안 함 / 그룹 없음
-  if (!Srv.ready) { h.innerHTML = ''; g.className = 'lgrid one'; g.innerHTML = grCard('<b>같이 공부는 곧 열려요</b><p>서버를 연결하는 중이에요</p>'); return grCamStop(); }
+  if (!Srv.ready && !Srv.demo) { h.innerHTML = ''; g.className = 'lgrid one'; g.innerHTML = grCard('<b>같이 공부는 곧 열려요</b><p>서버를 연결하는 중이에요</p>'); return grCamStop(); }
   if (!Srv.user) { h.innerHTML = ''; g.className = 'lgrid one'; g.innerHTML = grCard(`<b>친구와 같이 공부해요</b><p>그룹 공부방은 최대 10명까지 들어올 수 있어요.<br>로그인하고 방을 만들거나 초대 코드로 들어가요.</p>${grLoginBtns()}`); return grCamStop(); }
   const G = await grLoadGroups();
   if (!screen.contains(room)) return;
@@ -170,7 +170,7 @@ async function roomTogether() {
   const L = grOrder(grTiles()), on = L.filter(x => x.st === 'on').length, live = L.filter(x => x.st !== 'off').length;
   const n = Math.min(10, L.length), spans = GR_L[n].flat();
   g.className = 'lgrid gsplit'; g.style.gridTemplateRows = GR_R[n].map(x => x + 'fr').join(' ');
-  h.innerHTML = `<span class="tap grsel" data-ga="groups"><b>${esc(gr.name)}</b><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></span><span class="grst"><i></i>공부 중 ${on} · ${live}/${gr.members}명</span>
+  h.innerHTML = `<span class="tap grsel" data-ga="groups"><b>${esc(gr.name)}</b><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></span><span class="grst"><i></i>${Srv.demo ? '미리보기 · ' : ''}공부 중 ${on} · ${live}/${gr.members}명</span>
     <span class="tap grpill" data-ga="cam">${grCamOn() ? '카메라' : '테마'}</span><span class="tap grpill" data-ga="rank">랭킹</span>`;
   g.innerHTML = L.slice(0, 10).map((x, i) => grTileHtml(x, spans[i])).join('');
   if (grCamOn()) grCamStart(); else grCamStop();
@@ -360,7 +360,7 @@ function grRenderRank(fromFetch) {
   const app = $('#app'); app.classList.remove('dk');
   const sc = screen.querySelector('.scroll.grk'), y = sc ? sc.scrollTop : 0;
   const head = `<div class="head grkh"><span class="tt">랭킹</span><div class="rvt">${grViews()}</div><div class="av tap" data-act="profile">${AV}</div></div>`;
-  if (!Srv.ready || !Srv.user) {
+  if ((!Srv.ready && !Srv.demo) || !Srv.user) {
     screen.innerHTML = `<div class="scroll grk">${head}<div class="wrap">${grCard(Srv.ready ? `<b>공부 랭킹</b><p>로그인하면 오늘·이번 주·이번 달 공부 시간으로<br>전체 순위와 그룹 순위를 볼 수 있어요</p>${grLoginBtns()}` : '<b>랭킹은 곧 열려요</b><p>서버를 연결하는 중이에요</p>')}</div></div>`;
     return;
   }
@@ -380,6 +380,7 @@ function grRenderRank(fromFetch) {
     <div class="grsc">${scopes.map(([id, n]) => `<span class="tap${GR.rk.scope === id ? ' on' : ''}" data-rs="${id}">${esc(n)}</span>`).join('')}</div>
     <div class="pseg3">${[['day', '일간'], ['week', '주간'], ['month', '월간']].map(([p, n]) => `<span class="tap${GR.rk.period === p ? ' on' : ''}" data-rp="${p}">${n}</span>`).join('')}</div>
     <div class="pnav"><span class="tap" data-rn="-1">${pgBK}</span><b>${rg.label}</b><span class="tap${rg.now ? ' off' : ''}" data-rn="1">${pgNX}</span></div>
+    ${Srv.demo ? '<div class="grdemo">미리보기 · 나 말고는 가상 멤버예요 (서버 연결 전)</div>' : ''}
     ${body}
     <div style="height:${mine ? 84 : 20}px"></div></div></div>
     ${mine && !stale ? `<div class="grmine">${grRow(mine)}<div class="grmt">${GR.rk.scope === 'all' ? `전체 ${total}명 중` : `그룹 ${total}명 중`} ${mine.rk}등${mine.rk > 1 && rows.find(x => x.rk === mine.rk - 1) ? ` · 한 단계 위까지 ${grH(rows.filter(x => x.rk < mine.rk).slice(-1)[0].sec - mine.sec)}` : ''}</div></div>` : ''}`;
