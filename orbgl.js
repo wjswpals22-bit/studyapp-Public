@@ -6,7 +6,7 @@
 const OGL_COMMON = `
 #extension GL_OES_standard_derivatives : enable
 precision highp float;
-uniform vec2 uRes; uniform vec2 uC; uniform float uR, uT, uG, uS, uN;
+uniform vec2 uRes; uniform vec2 uC; uniform float uR, uT, uG, uS, uN, uSl, uM;
 #define PI 3.14159265
 float Rpx;
 float h21(vec2 p){ vec3 p3=fract(vec3(p.xyx)*.1031); p3+=dot(p3,p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
@@ -100,8 +100,8 @@ vec3 scene(vec2 fc,vec2 p,float d){
   col=mix(col,warm,exp(-(p.x*p.x)/.7-pow((p.y-1.22)/.12,2.))*.3*gl);
   if(d<1.02){
     vec3 n=sph(p);
-    vec2 q=p*(1.+.3*(1.-n.z));
-    float t=uT;
+    vec2 q=rot(p,uSl*.5)*(1.+.3*(1.-n.z))+vec2(uSl*.25,uM*.8);
+    float t=uT*2.;
     vec2 w=vec2(fbm3(q*1.0+vec2(0.,t*.05)),fbm3(q*1.0+vec2(5.2,1.3)-vec2(t*.04,0.)));
     float f=fbm3(q*1.3+w*1.6+vec2(t*.025,-t*.02));
     vec3 coral=vec3(.96,.60,.48),peach=vec3(1.,.80,.60),cream=vec3(1.,.98,.92),lav=vec3(.80,.74,.95),rose=vec3(.97,.70,.68);
@@ -143,12 +143,12 @@ vec3 scene(vec2 fc,vec2 p,float d){
   col=scr(col,vec3(.45,.95,.80),exp(-max(d-1.,0.)*4.)*(.22+.1*b2)*gl);
   if(d<1.02){
     vec3 n=sph(p);
-    vec2 q=p*(1.+.35*(1.-n.z));
+    vec2 q=p*(1.+.35*(1.-n.z))+vec2(uSl*.12,0.);
     vec3 c=mix(vec3(.05,.10,.20),vec3(.02,.05,.10),smoothstep(-1.,1.,p.y));
     c+=vec3(.85,.95,1.)*stars(fc*1.0+vec2(uT*2.,0.),11.,.2,7.)*.5;
     float t=uT;
     float rg=.34-.10*fbm3(vec2(q.x*2.2+1.,1.))-.05*vn(vec2(q.x*7.,2.));
-    float hz=.40;
+    float hz=.40+uSl*q.x*.6+uM*.5*cos(q.x*2.6);
     vec2 aq=q; float refl=1.;
     if(q.y>hz){ aq=vec2(q.x+.012*sin(q.y*70.+uT*1.6),2.*hz-q.y); refl=.38; }
     vec3 au=curtain(vec2(aq.x*1.2,aq.y+.18),t,1.,.95)+curtain(vec2(aq.x*1.6+3.7,aq.y+.02),t,1.7,.55)+curtain(vec2(aq.x*.9-2.1,aq.y+.40),t,.7,.45);
@@ -180,7 +180,7 @@ vec3 scene(vec2 fc,vec2 p,float d){
   if(d<1.02){
     vec3 n=sph(p);
     vec2 q=p*(1.+.3*(1.-n.z));
-    q=rot(q,.42)*.82; q.y/=.58;
+    q=rot(q,.42+uSl*.35)*.82; q.y/=.58;
     float r=length(q);
     float sw=uT*.09/(.25+r);
     vec2 qr=rot(q,sw);
@@ -208,7 +208,9 @@ vec3 scene(vec2 fc,vec2 p,float d){
 }` };
 
 /* 4. 유리구슬 오브: 공부한 만큼 물이 차오르고, 물속엔 커스틱 빛과 기포 */
-OGL.glass = { grow: 0, bg: '#E8F1EE', bg2: '#F6F9F7', dark: 0, ink: '#1F3430', sub: '#7E948E', kick: 'GLASS', cap: g => g >= .995 ? '구슬이 가득 찼어요' : `구슬이 ${Math.round(g * 100)}% 찼어요`, fs: `
+OGL.glass = { grow: 0, live: 1, bg: '#E8F1EE', bg2: '#F6F9F7', dark: 0, ink: '#1F3430', sub: '#7E948E', kick: 'GLASS', cap: g => g >= .995 ? '구슬이 가득 찼어요' : `구슬이 ${Math.round(g * 100)}% 찼어요`, fs: `
+uniform vec4 uD[4];
+float LV, RX;
 vec3 bgc(vec2 uv){ return mix(vec3(.91,.945,.933),vec3(.965,.976,.969),uv.y); }
 float caus(vec2 q,float t){
   float c=0.;
@@ -216,14 +218,30 @@ float caus(vec2 q,float t){
   for(int i=0;i<3;i++){ a=rot(a,1.1)+vec2(t*.15,-t*.11); c+=abs(sin(a.x+sin(a.y*1.3+t*.4))*sin(a.y+sin(a.x*1.1-t*.3))); }
   return pow(1.-c/3.,6.);
 }
+/* 물 표면 높이(화면 y, 아래가 +): 기울기(uSl) + 가운데 출렁임(uM) + 잔물결 + 물방울 파문 */
+float surf(float x){
+  float t=uT, xr=x/max(RX,.05);
+  float y=LV+uSl*x+uM*cos(PI*clamp(xr,-1.,1.))*.55;
+  y+=.009*sin(x*7.+t*1.7)+.006*sin(x*12.3-t*2.4)+.011*(vn(vec2(x*2.6+t*.45,t*.28))-.5);
+  for(int i=0;i<4;i++){
+    vec4 D=uD[i]; float a=D.y-D.z;
+    if(D.w>0.&&a>0.){
+      float dx=abs(x-D.x), fr=dx-a*.62;
+      y+=D.w*.03*exp(-a*1.3)*exp(-dx*1.4)*sin(dx*17.-a*9.)*smoothstep(.06,-.1,fr);
+      y+=D.w*.035*exp(-a*6.)*exp(-dx*dx*60.);
+    }
+  }
+  return y;
+}
 vec3 scene(vec2 fc,vec2 p,float d){
   vec2 uv=fc/uRes;
   vec3 col=bgc(uv);
-  float lv=1.-2.*max(uG,.06);
+  LV=1.-2.*max(uG,.06);
+  RX=sqrt(max(0.,1.-LV*LV));
   float sh=exp(-(p.x*p.x)/.45-pow((p.y-1.12)/.06,2.));
   col*=1.-.16*sh;
   float pool=exp(-(p.x*p.x)/.55-pow((p.y-1.18)/.11,2.));
-  col=mix(col,vec3(.55,.86,.80),pool*.35*smoothstep(-1.,.2,-lv)*(.6+.4*caus(p*vec2(1.,3.),uT)));
+  col=mix(col,vec3(.55,.86,.80),pool*.35*smoothstep(-1.,.2,-LV)*(.6+.4*caus(p*vec2(1.,3.)+vec2(uSl*.6,0.),uT)));
   col=mix(col,vec3(.80,.94,.90),exp(-max(d-1.,0.)*3.)*.25*step(1.,d));
   if(d<1.02){
     vec3 n=sph(p);
@@ -231,39 +249,83 @@ vec3 scene(vec2 fc,vec2 p,float d){
     vec3 c=bgc(uv+rq*Rpx/uRes*.6);
     c=mix(c,vec3(.86,.94,.92),.35);
     c*=mix(.94,1.,n.z);
-    float x=p.x;
-    float wv=.022*sin(x*6.+uT*1.25)+.014*sin(x*11.-uT*1.8)+.03*(vn(vec2(x*2.5+uT*.35,uT*.2))-.5);
-    float rx=sqrt(max(0.,1.-lv*lv)), ry=rx*.13;
-    float yfront=lv+ry*sqrt(max(0.,1.-pow(x/max(rx,.001),2.)))+wv;
-    float yback=lv-ry*sqrt(max(0.,1.-pow(x/max(rx,.001),2.)))+wv*.7;
+    float x=p.x, sy=surf(x);
+    float ex=sqrt(max(0.,1.-pow(x/max(RX,.001),2.)));
+    float ry=RX*.13;
+    float yfront=sy+ry*ex, yback=sy-ry*ex*.85;
+    /* 떨어지는 물방울 + 튀어 오르는 작은 방울 */
+    float dropA=0., dropS=0.;
+    for(int i=0;i<4;i++){
+      vec4 D=uD[i]; if(D.w<=0.) continue;
+      float a=D.y, f=D.z;
+      if(a<f){
+        float k=a/f, sy0=surf(D.x)-ry*.2;
+        float y0=-sqrt(max(0.,1.-D.x*D.x))*.86;
+        float yy=mix(y0,sy0,k*k);
+        vec2 q=(p-vec2(D.x,yy)); q.y/=1.+.9*k;
+        float r0=.034+.01*k;
+        float dl=length(q);
+        dropA=max(dropA,smoothstep(r0,r0-1.6/Rpx,dl));
+        dropS=max(dropS,smoothstep(r0*.45,0.,length(q+vec2(r0*.3,r0*.35))));
+        if(k<.25) dropA=max(dropA,smoothstep(.03,.0,length(p-vec2(D.x,y0)))*(1.-k*4.)*.6);
+      } else {
+        float b=a-f;
+        if(b<.42){
+          float hy=1.05*b-6.*b*b;
+          vec2 jp=vec2(D.x,surf(D.x)-hy-ry*.2);
+          float jr=.024*(1.-b*1.6);
+          dropA=max(dropA,smoothstep(jr,jr-1.6/Rpx,length(p-jp)));
+          dropS=max(dropS,smoothstep(jr*.5,0.,length(p-jp+vec2(jr*.3))));
+        }
+      }
+    }
     if(p.y>yback){
-      float dep=clamp((p.y-lv)/(1.-lv+.001),0.,1.);
+      float dep=clamp((p.y-LV)/(1.-LV+.001),0.,1.);
       vec3 wc=mix(vec3(.58,.88,.81),vec3(.16,.56,.52),dep);
-      float cs=caus(p*1.1,uT);
+      vec2 cq=p*1.1+vec2(uSl*.8+uM*.4,0.);
+      float cs=caus(cq,uT);
       wc+=vec3(.75,1.,.95)*cs*.55*(1.-dep*.6);
-      float rays=pow(vn(vec2((p.x+p.y*.35)*9.,uT*.2)),3.)*(1.-dep)*.25;
+      float rays=pow(vn(vec2((p.x+p.y*.35-uSl*.5)*9.,uT*.2)),3.)*(1.-dep)*.25;
       wc+=vec3(.8,1.,.95)*rays;
+      /* 수면 바로 아래 밝은 띠(전반사) */
+      wc=mix(wc,vec3(.86,.98,.94),smoothstep(.06,.0,p.y-yfront)*step(yfront,p.y)*.35);
       if(p.y<yfront){
         float sf=(p.y-yback)/max(yfront-yback,.001);
-        vec3 top=mix(vec3(.80,.96,.92),vec3(.62,.90,.84),sf);
-        top+=vec3(1.)*pow(vn(vec2(p.x*7.+uT*.4,sf*3.)),4.)*.35;
+        float z=(p.y-sy)/max(ry,.001);
+        vec3 top=mix(vec3(.82,.965,.93),vec3(.62,.90,.84),sf);
+        top+=vec3(1.)*pow(vn(vec2(p.x*7.+uT*.4,sf*3.+uT*.2)),4.)*.32;
+        for(int i=0;i<4;i++){
+          vec4 D=uD[i]; float a=D.y-D.z;
+          if(D.w>0.&&a>0.){
+            float dd=length(vec2(p.x-D.x,z*RX*.9));
+            float rr=sin(dd*22.-a*10.)*exp(-a*1.2)*smoothstep(a*.6+.06,a*.6-.12,dd)*exp(-dd*1.1);
+            top+=vec3(1.)*max(rr,0.)*.45*D.w;
+            top-=vec3(.08,.03,.04)*max(-rr,0.)*.6*D.w;
+          }
+        }
+        float gl0=smoothstep(.5,1.,1.-abs(p.x+.25-uSl*.4)*1.6)*smoothstep(1.,.2,sf);
+        top=mix(top,vec3(1.),gl0*.25);
         wc=top;
       }
       float edge=1.-smoothstep(0.,2.2/Rpx,abs(p.y-yfront));
-      wc=mix(wc,vec3(.95,1.,.98),edge*.7);
-      for(int i=0;i<9;i++){
+      wc=mix(wc,vec3(.96,1.,.985),edge*.75);
+      float ed2=1.-smoothstep(0.,1.6/Rpx,abs(p.y-yfront-3.2/Rpx));
+      wc=mix(wc,vec3(.20,.50,.46),ed2*.25*step(yfront,p.y));
+      for(int i=0;i<10;i++){
         float fi=float(i); vec2 hh=h22(vec2(fi,3.7));
         float sp=.05+.07*hh.y;
-        float yy=1.-fract(hh.x*7.+uT*sp)*(1.-lv+.1);
-        vec2 bp=vec2((hh.x-.5)*1.3*rx+.03*sin(uT*1.5+fi),yy);
-        float br0=(.018+.025*hh.y);
+        float yy=1.-fract(hh.x*7.+uT*sp)*(1.-LV+.1);
+        vec2 bp=vec2((hh.x-.5)*1.3*RX+.03*sin(uT*1.5+fi),yy);
+        float br0=(.016+.022*hh.y);
         float bd=length(p-bp);
         float ringb=smoothstep(2./Rpx,0.,abs(bd-br0))*.7+smoothstep(br0*.45,0.,length(p-bp+br0*.35))*.9;
-        wc=mix(wc,vec3(1.),ringb*step(lv+.04,yy)*.75);
+        wc=mix(wc,vec3(1.),ringb*step(surf(bp.x)+.04,yy)*.75);
       }
       float al=smoothstep(yback-1.5/Rpx,yback+1.5/Rpx,p.y);
       c=mix(c,wc,al*.94);
     }
+    c=mix(c,vec3(.34,.74,.68),dropA*.9);
+    c=mix(c,vec3(.88,1.,.97),dropA*dropS*.9);
     c=glass(c,p,n,vec3(1.),1.);
     c=mix(c,vec3(.12,.20,.19),(1.-smoothstep(0.,2.4/Rpx,1.-d))*.35);
     col=mix(col,c,cov(d));
@@ -291,7 +353,7 @@ vec3 scene(vec2 fc,vec2 p,float d){
   col=scr(col,vec3(.9,.35,.15),exp(-(p.x*p.x)/.5-pow((p.y-1.35)/.12,2.))*.22*gl);
   if(d<1.02){
     vec3 n=sph(p);
-    vec2 q=p/(.55+.45*n.z)*.9;
+    vec2 q=rot(p,uSl*.7)/(.55+.45*n.z)*.9+vec2(0.,uM*.8);
     float t=uT;
     q+=vec2(t*.018,-t*.01);
     vec2 w=vec2(fbm(q*1.6+vec2(t*.04,0.)),fbm(q*1.6+vec2(4.1,2.7)-vec2(0.,t*.05)));
@@ -373,9 +435,9 @@ vec3 scene(vec2 fc,vec2 p,float d){
   col=mix(col,vec3(.55,.65,.92),exp(-(p.x*p.x)/.6-pow((p.y-1.22)/.11,2.))*.22*(.4+.6*uG));
   if(d<1.02){
     vec3 n=sph(p);
-    vec2 q=p*(1.+.3*(1.-n.z));
+    vec2 q=rot(p,uSl*.6)*(1.+.3*(1.-n.z))+vec2(uSl*.35,uM*1.2);
     vec3 c=paper(fc-p*Rpx*.9,uv)*vec3(.95,.97,1.);
-    float t=uT;
+    float t=uT*2.;
     vec2 w=vec2(fbm(q*1.4+vec2(0.,-t*.04)),fbm(q*1.4+vec2(3.3,7.1)+vec2(t*.03,0.)));
     float f=fbm(q*1.9+w*2.6+vec2(0.,-t*.025));
     float rad=.30+.58*uG;
@@ -409,13 +471,13 @@ vec3 scene(vec2 fc,vec2 p,float d){
   if(d<1.02){
     vec3 n=sph(p);
     vec2 q=p*(1.+.3*(1.-n.z));
-    float hz=.16;
+    float hz=.16+uSl*q.x*.55+uM*.45*cos(q.x*2.8);
     float sy=hz+.36-uG*.92, sr=.24;
     vec3 c=mix(vec3(.72,.66,.86),vec3(.97,.70,.70),smoothstep(-1.,hz-.25,q.y));
     c=mix(c,vec3(1.,.80,.56),smoothstep(hz-.45,hz,q.y)*.85);
     float sd=length(q-vec2(0.,sy));
     c=scr(c,vec3(1.,.80,.55),exp(-sd*2.6)*(.45+.3*uG)*(.85+.15*b2));
-    float cl=smoothstep(.55,.8,fbm(vec2(q.x*1.1+uT*.012,q.y*5.5)+3.))*smoothstep(hz,hz-.7,q.y)*smoothstep(-.9,-.3,q.y);
+    float cl=smoothstep(.55,.8,fbm(vec2(q.x*1.1+uT*.035,q.y*5.5)+3.))*smoothstep(hz,hz-.7,q.y)*smoothstep(-.9,-.3,q.y);
     vec3 clc=mix(vec3(.88,.70,.84),vec3(1.,.78,.62),smoothstep(-.6,hz,q.y)+exp(-sd*2.)*.6);
     c=mix(c,clc,cl*.8);
     float sun=smoothstep(sr,sr-2./Rpx,sd)*step(q.y,hz);
@@ -429,16 +491,16 @@ vec3 scene(vec2 fc,vec2 p,float d){
       vec2 gq=vec2(q.x/(.4+dep),q.y*(9.+40.*dep)-uT*.0);
       float lane=smoothstep(pw,pw*.2,abs(q.x))*(1.-dep*.45);
       float rh=.012+.04*dep;
-      float ry=(q.y-hz)/rh; float rid=floor(ry), fy=fract(ry);
+      float ry=(q.y-hz+.004*sin(q.x*9.+uT*1.3))/rh; float rid=floor(ry), fy=fract(ry);
       float xs=q.x*(3.2/(.25+dep))+h21(vec2(rid,1.))*10.+sin(uT*.5+rid)*.3;
       float sid=floor(xs);
-      float on=step(.32,h21(vec2(rid,sid)+floor(uT*1.6+h21(vec2(sid,rid))*4.)*1.7));
+      float on=smoothstep(.2,.9,.5+.5*sin(uT*(2.2+2.*h21(vec2(sid,rid+2.)))+h21(vec2(rid,sid))*40.));
       float dw=.12+.3*h21(vec2(sid,rid+5.));
       float dash=on*smoothstep(dw,dw*.3,abs(fract(xs)-.5))*smoothstep(.2,.0,abs(fy-.5));
       float col0=exp(-pow(q.x/(pw*1.3+.02),2.));
       sea=mix(sea,vec3(1.,.86,.70),col0*.35*vis);
       sea=mix(sea,vec3(1.,.97,.88),dash*lane*(.3+.7*vis));
-      float rip=smoothstep(.75,1.,vn(vec2(q.x*12.+uT*.2,q.y*(40.+80.*dep))));
+      float rip=smoothstep(.75,1.,vn(vec2(q.x*12.+uT*.6,q.y*(40.+80.*dep))));
       sea=mix(sea,vec3(1.,.88,.80),rip*.18);
       c=sea;
       c=mix(c,vec3(1.,.95,.86),(1.-smoothstep(0.,2./Rpx,q.y-hz))*.6);
@@ -474,11 +536,11 @@ vec3 scene(vec2 fc,vec2 p,float d){
   vec2 uv=fc/uRes;
   vec3 col=bgc(uv);
   float an=atan(p.y,p.x);
-  float wob=1.+.012*sin(3.*an+uT*1.1)+.008*sin(5.*an-uT*1.7)+.006*sin(2.*an+uT*.6);
+  float wob=1.+uM*.35*cos(2.*an)+uSl*.06*cos(an)+.012*sin(3.*an+uT*1.1)+.008*sin(5.*an-uT*1.7)+.006*sin(2.*an+uT*.6);
   float dw=d/wob;
   col=mix(col,vec3(.85,.80,.98),exp(-(p.x*p.x)/.6-pow((p.y-1.36)/.12,2.))*.25);
   col=mix(col,vec3(.88,.84,1.),clamp(exp(-max(dw-1.,0.)*5.)*.25*step(1.,dw),0.,1.));
-  if(dw<1.02){ vec3 c=film(p/wob,dw,uv,uT,1.); col=mix(col,c,cov(dw)); }
+  if(dw<1.02){ vec3 c=film(p/wob,dw,uv,uT*2.2,1.); col=mix(col,c,cov(dw)); }
   for(int i=0;i<4;i++){
     float fi=float(i); vec2 hh=h22(vec2(fi,9.1));
     float yy=1.6-fract(hh.y+uT*(.012+.01*hh.x))*3.4;
@@ -493,7 +555,7 @@ vec3 scene(vec2 fc,vec2 p,float d){
 /* 10. 궤도 오브: 대기가 빛나는 행성, 오늘 끝낸 할 일이 위성이 되어 돎 (uN = 위성 수) */
 OGL.orbit = { grow: 0, bg: '#070A13', bg2: '#0F1526', dark: 1, ink: '#E8ECF5', sub: 'rgba(232,236,245,.55)', kick: 'ORBIT', cap: (g, o) => `위성 ${o.done || 0}개 · 오늘 끝낸 할 일`, fs: `
 vec3 sats(vec3 col,vec2 p,float pass){
-  float tilt=-.28, sq=.26, rr=1.25;
+  float tilt=-.28+uSl*.3, sq=.26, rr=1.25;
   vec2 q=rot(p,-tilt); q.y/=sq;
   float f=length(q)-rr; float w=max(fwidth(f),1e-4);
   float ln=1.-smoothstep(0.,w*.9*uS,abs(f));
@@ -543,6 +605,7 @@ vec3 scene(vec2 fc,vec2 p,float d){
 
 /* ---------- 실행부 ----------
    캔버스 하나에 컨텍스트 하나, 오브마다 프로그램을 한 번만 만들어 재사용 */
+const OGL_D0 = new Float32Array(16);
 function orbGL(canvas, k) {
   if (!OGL[k]) return null;
   let gl = canvas._gl;
@@ -565,15 +628,16 @@ function orbGL(canvas, k) {
     gl.linkProgram(pr);
     if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(k + ': link');
     const U = n => gl.getUniformLocation(pr, n);
-    P = canvas._pr[k] = { pr, a: gl.getAttribLocation(pr, 'a'), u: { res: U('uRes'), c: U('uC'), r: U('uR'), t: U('uT'), g: U('uG'), s: U('uS'), n: U('uN') } };
+    P = canvas._pr[k] = { pr, a: gl.getAttribLocation(pr, 'a'), u: { res: U('uRes'), c: U('uC'), r: U('uR'), t: U('uT'), g: U('uG'), s: U('uS'), n: U('uN'), sl: U('uSl'), m: U('uM'), d: U('uD[0]') } };
   }
   return {
-    draw(t, g, cx, cy, r, s, nsat) {
+    draw(t, g, cx, cy, r, s, nsat, ph) {
       const u = P.u;
       gl.useProgram(P.pr); gl.enableVertexAttribArray(P.a); gl.vertexAttribPointer(P.a, 2, gl.FLOAT, false, 0, 0);
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.uniform2f(u.res, canvas.width, canvas.height); gl.uniform2f(u.c, cx, cy);
       gl.uniform1f(u.r, r); gl.uniform1f(u.t, t); gl.uniform1f(u.g, g); gl.uniform1f(u.s, s); gl.uniform1f(u.n, nsat || 0);
+      if (u.sl) { gl.uniform1f(u.sl, ph ? ph.s : 0); gl.uniform1f(u.m, ph ? ph.m : 0); gl.uniform4fv(u.d, ph ? ph.D : OGL_D0); }
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
   };
